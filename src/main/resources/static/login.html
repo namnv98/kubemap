@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="i18n/en.js"></script>
+<script src="i18n.js"></script>
 <title>Đăng nhập · Kubemap</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
   :root { --bg: #0b0e14; --surface: #11151d; --surface-2: #171c26; --border: #232a37; --border-strong: #2f3848; --text: #e6eaf2;
     --muted: #a1aabb; --faint: #828b9e; --accent: #7b97ff; --accent-2: #a371f7; --accent-soft: rgba(123,151,255,.16); --error: #f26464; --ok: #22c55e; --warn: #f5a524;
@@ -15,7 +18,7 @@
     --muted: #4f5869; --faint: #6b7385; --accent: #3b57d6; --accent-2: #7c4dda; --accent-soft: rgba(59,87,214,.10); --error: #c42727; --ok: #13793a; --warn: #a15c00;
     --shadow: 0 24px 60px -24px rgba(20,30,60,.25); color-scheme: light; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
   body { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(380px, 1fr); }
   /* ---- left: showcase ---- */
   .show { position: relative; overflow: hidden; color: #eef1ff; padding: 96px 52px 52px; display: flex; flex-direction: column; justify-content: center; gap: 28px;
@@ -42,7 +45,7 @@
   .map .flow { stroke: #b9c6ff; fill: none; stroke-dasharray: 4 10; animation: flow 1.6s linear infinite; }
   @keyframes flow { to { stroke-dashoffset: -28; } }
   .map .card rect { fill: rgba(255,255,255,.07); stroke: rgba(255,255,255,.18); }
-  .map .card text { fill: #eef1ff; font: 600 10.5px system-ui, sans-serif; stroke: none; }
+  .map .card text { fill: #eef1ff; font: 600 10.5px var(--sans); stroke: none; }
   .map .card .k { fill: rgba(238,241,255,.6); font-weight: 500; font-size: 9px; }
   .map .dot { stroke: none; }
   .feats { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; max-width: 560px; }
@@ -113,6 +116,7 @@
 </style>
 </head>
 <body>
+<button class="theme lang" id="langBtn" type="button" title="Ngôn ngữ / Language" style="right:64px"><span id="langLbl">VI</span></button>
 <button class="theme" id="theme" type="button" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
 <section class="show" aria-hidden="true">
   <div class="sbrand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3"/><path d="M12 2.8V9M12 15v6.2M4 7.4l5.4 3.1M14.6 13.5L20 16.6M20 7.4l-5.4 3.1M9.4 13.5L4 16.6"/></svg></span>Kubemap</div>
@@ -169,6 +173,8 @@
 </div>
 <script>
   const $ = id => document.getElementById(id);
+  $('langLbl').textContent = LANG === 'en' ? 'EN' : 'VI';
+  $('langBtn').onclick = () => setLang(LANG === 'en' ? 'vi' : 'en');
   const store = { get: k => { try { return localStorage.getItem('k8s-studio.' + k); } catch { return null; } },
     set: (k, v) => { try { v == null ? localStorage.removeItem('k8s-studio.' + k) : localStorage.setItem('k8s-studio.' + k, v); } catch {} } };
   const ICON = { err: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>', ok: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>' };

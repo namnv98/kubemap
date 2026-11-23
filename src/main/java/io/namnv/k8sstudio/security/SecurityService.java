@@ -56,38 +56,54 @@ public class SecurityService {
         return f.stream().mapToInt(x -> switch (x.severity()) { case "high" -> 100; case "medium" -> 10; default -> 1; }).sum();
     }
 
+    /** a policy isolates ingress when policyTypes lists Ingress, or when policyTypes is unset (then Ingress is always implied) */
+    private static boolean isolatesIngress(NetworkPolicy p) {
+        List<String> types = p.getSpec().getPolicyTypes();
+        return types == null || types.isEmpty() || types.contains("Ingress");
+    }
+
     private WorkloadReport check(HasMetadata o, PodTemplateSpec t, Map<String, List<NetworkPolicy>> policies) {
         List<Finding> f = new ArrayList<>();
         PodSpec s = t == null || t.getSpec() == null ? new PodSpec() : t.getSpec();
         var psc = s.getSecurityContext();
         if (Boolean.TRUE.equals(s.getHostNetwork())) f.add(new Finding("high", "hostNetwork", "Dùng mạng của node (hostNetwork)", "Pod thấy và mở cổng trực tiếp trên card mạng của node."));
         if (Boolean.TRUE.equals(s.getHostPID())) f.add(new Finding("high", "hostPID", "Thấy tiến trình của node (hostPID)", "Có thể đọc /proc và gửi tín hiệu tới tiến trình khác trên node."));
-        if (Boolean.TRUE.equals(s.getHostIPC())) f.add(new Finding("medium", "hostIPC", "Dùng IPC của node (hostIPC)", null));
+        if (Boolean.TRUE.equals(s.getHostIPC())) f.add(new Finding("high", "hostIPC", "Dùng IPC của node (hostIPC)", "Đọc/ghi được bộ nhớ chia sẻ của tiến trình trên node — Baseline cấm như hostNetwork/hostPID."));
         for (Volume v : nzl(s.getVolumes())) if (v.getHostPath() != null) {
             String p = v.getHostPath().getPath();
             boolean sensitive = p != null && (p.equals("/") || p.startsWith("/etc") || p.startsWith("/var/run") || p.startsWith("/run") || p.contains("docker.sock") || p.contains("containerd") || p.startsWith("/proc") || p.startsWith("/sys") || p.startsWith("/root") || p.startsWith("/var/lib/kubelet"));
             f.add(new Finding(sensitive ? "high" : "medium", "hostPath", "Gắn thư mục của node: " + p, "volume " + v.getName() + (sensitive ? " — đường dẫn nhạy cảm, container có thể đọc/sửa node" : "")));
         }
-        boolean nonRootPod = psc != null && (Boolean.TRUE.equals(psc.getRunAsNonRoot()) || (psc.getRunAsUser() != null && psc.getRunAsUser() != 0));
-        if (psc == null || psc.getSeccompProfile() == null) {
-            boolean allHave = nzl(s.getContainers()).stream().allMatch(c -> c.getSecurityContext() != null && c.getSecurityContext().getSeccompProfile() != null);
-            if (!allHave) f.add(new Finding("low", "seccomp", "Không đặt seccompProfile", "Nên dùng RuntimeDefault."));
-        }
+        String podSeccomp = psc == null || psc.getSeccompProfile() == null ? null : psc.getSeccompProfile().getType();
+        List<String> noSeccomp = new ArrayList<>(), unconfined = new ArrayList<>();
         List<Container> all = new ArrayList<>(nzl(s.getInitContainers()));
         all.addAll(nzl(s.getContainers()));
         for (Container c : all) {
             var sc = c.getSecurityContext();
             String who = "container " + c.getName();
-            if (sc != null && Boolean.TRUE.equals(sc.getPrivileged())) f.add(new Finding("high", "privileged", "Container privileged", who + " có toàn quyền như root trên node."));
+            boolean privileged = sc != null && Boolean.TRUE.equals(sc.getPrivileged());
+            if (privileged) f.add(new Finding("high", "privileged", "Container privileged", who + " có toàn quyền như root trên node."));
+            // seccomp: container setting overrides the pod one; privileged containers always run Unconfined (covered above)
+            String seccomp = sc != null && sc.getSeccompProfile() != null ? sc.getSeccompProfile().getType() : podSeccomp;
+            if (!privileged && seccomp == null) noSeccomp.add(c.getName());
+            else if (!privileged && "Unconfined".equals(seccomp)) unconfined.add(c.getName());
+            boolean sysAdmin = false;
             if (sc != null && sc.getCapabilities() != null) {
-                List<String> add = nzl(sc.getCapabilities().getAdd());
-                List<String> danger = add.stream().filter(x -> Set.of("ALL", "SYS_ADMIN", "NET_ADMIN", "SYS_PTRACE", "SYS_MODULE", "DAC_READ_SEARCH", "NET_RAW", "BPF").contains(x.toUpperCase(Locale.ROOT))).toList();
-                if (!danger.isEmpty()) f.add(new Finding("high", "capabilities", "Thêm capability nguy hiểm: " + String.join(", ", danger), who));
+                List<String> add = nzl(sc.getCapabilities().getAdd()).stream().map(x -> x.toUpperCase(Locale.ROOT).replaceFirst("^CAP_", "")).toList();
+                sysAdmin = add.contains("SYS_ADMIN") || add.contains("ALL");
+                // Pod Security Standards (Baseline): only these may be added; anything else is a violation
+                List<String> extra = add.stream().filter(x -> !BASELINE_CAPS.contains(x)).toList();
+                List<String> danger = extra.stream().filter(DANGER_CAPS::contains).toList();
+                if (!danger.isEmpty()) f.add(new Finding("high", "capabilities", "Thêm capability nguy hiểm: " + String.join(", ", extra), who));
+                else if (!extra.isEmpty()) f.add(new Finding("medium", "capabilities", "Thêm capability ngoài mức Baseline: " + String.join(", ", extra), who));
             }
-            boolean nonRoot = nonRootPod || (sc != null && (Boolean.TRUE.equals(sc.getRunAsNonRoot()) || (sc.getRunAsUser() != null && sc.getRunAsUser() != 0)));
-            if (sc != null && sc.getRunAsUser() != null && sc.getRunAsUser() == 0) f.add(new Finding("medium", "root", "Chạy bằng root (runAsUser: 0)", who));
-            else if (!nonRoot) f.add(new Finding("medium", "root", "Có thể chạy bằng root", who + " không đặt runAsNonRoot / runAsUser — chạy theo user của image."));
-            if (sc == null || !Boolean.FALSE.equals(sc.getAllowPrivilegeEscalation()))
+            // effective user: container fields take precedence over the pod's
+            Long uid = sc != null && sc.getRunAsUser() != null ? sc.getRunAsUser() : psc == null ? null : psc.getRunAsUser();
+            Boolean nonRootFlag = sc != null && sc.getRunAsNonRoot() != null ? sc.getRunAsNonRoot() : psc == null ? null : psc.getRunAsNonRoot();
+            if (uid != null && uid == 0) f.add(new Finding("medium", "root", "Chạy bằng root (runAsUser: 0)", who));
+            else if (uid == null && !Boolean.TRUE.equals(nonRootFlag)) f.add(new Finding("medium", "root", "Có thể chạy bằng root", who + " không đặt runAsNonRoot / runAsUser — chạy theo user của image."));
+            // allowPrivilegeEscalation defaults to true, and is always true when privileged or with CAP_SYS_ADMIN
+            if (!privileged && !sysAdmin && (sc == null || !Boolean.FALSE.equals(sc.getAllowPrivilegeEscalation())))
                 f.add(new Finding("low", "privEsc", "Không chặn leo quyền", who + " chưa đặt allowPrivilegeEscalation: false."));
             if (sc == null || !Boolean.TRUE.equals(sc.getReadOnlyRootFilesystem()))
                 f.add(new Finding("low", "rootfs", "Root filesystem ghi được", who + " chưa đặt readOnlyRootFilesystem: true."));
@@ -100,15 +116,24 @@ public class SecurityService {
             for (ContainerPort p : nzl(c.getPorts())) if (p.getHostPort() != null && p.getHostPort() > 0)
                 f.add(new Finding("medium", "hostPort", "Mở hostPort " + p.getHostPort(), who + " nhận traffic trực tiếp trên IP của node."));
         }
+        if (!unconfined.isEmpty()) f.add(new Finding("medium", "seccomp", "seccompProfile: Unconfined", "container " + String.join(", ", unconfined) + " tắt seccomp — Baseline không cho phép."));
+        if (!noSeccomp.isEmpty()) f.add(new Finding("low", "seccomp", "Không đặt seccompProfile", "container " + String.join(", ", noSeccomp) + " — nên dùng RuntimeDefault."));
         // network policy coverage: is the pod selected by any policy of its namespace?
         Map<String, String> labels = t == null || t.getMetadata() == null ? Map.of() : nzm(t.getMetadata().getLabels());
-        boolean covered = nzl(policies.get(o.getMetadata().getNamespace())).stream().anyMatch(p -> matches(p.getSpec().getPodSelector(), labels));
+        boolean covered = nzl(policies.get(o.getMetadata().getNamespace())).stream().anyMatch(p -> matches(p.getSpec().getPodSelector(), labels) && isolatesIngress(p));
         if (!covered && !Boolean.TRUE.equals(s.getHostNetwork()))
-            f.add(new Finding("low", "netpol", "Không có NetworkPolicy nào áp lên", "Mọi pod trong cluster đều kết nối tới được."));
-        if (!Boolean.FALSE.equals(s.getAutomountServiceAccountToken())) {
+            f.add(new Finding("low", "netpol", "Không có NetworkPolicy nào chặn traffic vào", "Không policy Ingress nào chọn pod này: mọi pod trong cluster đều kết nối tới được."));
+        // the Pod's automountServiceAccountToken takes precedence; when unset, the ServiceAccount's own setting applies
+        Boolean automount = s.getAutomountServiceAccountToken();
+        if (automount == null) {
+            String sa0 = s.getServiceAccountName() == null || s.getServiceAccountName().isEmpty() ? "default" : s.getServiceAccountName();
+            automount = cache.find("ServiceAccount", o.getMetadata().getNamespace(), sa0)
+                    .filter(ServiceAccount.class::isInstance).map(x -> ((ServiceAccount) x).getAutomountServiceAccountToken()).orElse(null);
+        }
+        if (!Boolean.FALSE.equals(automount)) {
             String sa = s.getServiceAccountName() == null || s.getServiceAccountName().isEmpty() ? "default" : s.getServiceAccountName();
             List<String> flags = flagsOf(subjectRules("ServiceAccount", sa, o.getMetadata().getNamespace()));
-            if (!flags.isEmpty()) f.add(new Finding(flags.contains("cluster-admin") || flags.contains("đọc Secret") || flags.contains("leo quyền") ? "high" : "medium",
+            if (!flags.isEmpty()) f.add(new Finding(flags.stream().anyMatch(SecurityService::dangerFlag) ? "high" : "medium",
                     "saToken", "Token ServiceAccount có quyền rộng: " + String.join(", ", flags), "ServiceAccount " + sa + " được gắn tự động vào pod."));
         }
         String sa = s.getServiceAccountName() == null || s.getServiceAccountName().isEmpty() ? "default" : s.getServiceAccountName();
@@ -131,7 +156,7 @@ public class SecurityService {
                 out.add(new EntryPoint(open ? "high" : "medium", "Service", id(svc), svc.getMetadata().getNamespace(), svc.getMetadata().getName(), "LoadBalancer",
                         (addr.isEmpty() ? "" : addr + " · ") + ports + (open ? " · mở cho mọi nguồn (không có loadBalancerSourceRanges)" : " · giới hạn " + String.join(",", sp.getLoadBalancerSourceRanges()))));
             } else if ("NodePort".equals(sp.getType()))
-                out.add(new EntryPoint("medium", "Service", id(svc), svc.getMetadata().getNamespace(), svc.getMetadata().getName(), "NodePort", ports + " trên IP của mọi node"));
+                out.add(new EntryPoint("medium", "Service", id(svc), svc.getMetadata().getNamespace(), svc.getMetadata().getName(), "NodePort", ports + " trên IP của các node"));
             if (!nzl(sp.getExternalIPs()).isEmpty())
                 out.add(new EntryPoint("medium", "Service", id(svc), svc.getMetadata().getNamespace(), svc.getMetadata().getName(), "externalIPs", String.join(", ", sp.getExternalIPs())));
         }
@@ -263,16 +288,34 @@ public class SecurityService {
             else if (starAll) f.add("admin namespace " + g.scope());
             if (g.resources().contains("*") || g.verbs().contains("*")) f.add("wildcard");
             if (core(g) && hasRes(g, "secrets") && (any(g.verbs(), "get") || any(g.verbs(), "list") || any(g.verbs(), "watch"))) f.add("đọc Secret");
+            // create = exec over SPDY / WebSocket (1.35+); get = WebSocket exec on older clusters
             if (core(g) && (hasRes(g, "pods/exec") || hasRes(g, "pods/attach")) && (any(g.verbs(), "create") || any(g.verbs(), "get"))) f.add("exec vào pod");
-            if (any(g.verbs(), "escalate") || any(g.verbs(), "bind") || any(g.verbs(), "impersonate")
-                    || (any(g.apiGroups(), "rbac.authorization.k8s.io") && (hasRes(g, "rolebindings") || hasRes(g, "clusterrolebindings")) && (any(g.verbs(), "create") || any(g.verbs(), "update") || any(g.verbs(), "patch"))))
+            boolean rbacGroup = any(g.apiGroups(), "rbac.authorization.k8s.io");
+            // escalate / bind only mean something on roles / clusterroles; impersonate on users / groups / serviceaccounts / userextras / uids
+            if (rbacGroup && (hasRes(g, "roles") || hasRes(g, "clusterroles")) && (any(g.verbs(), "escalate") || any(g.verbs(), "bind"))
+                    || any(g.verbs(), "impersonate") && (core(g) && (hasRes(g, "users") || hasRes(g, "groups") || hasRes(g, "serviceaccounts"))
+                        || any(g.apiGroups(), "authentication.k8s.io") && (hasRes(g, "userextras/*") || hasRes(g, "uids")))
+                    || (rbacGroup && (hasRes(g, "rolebindings") || hasRes(g, "clusterrolebindings")) && (any(g.verbs(), "create") || any(g.verbs(), "update") || any(g.verbs(), "patch"))))
                 f.add("leo quyền");
-            if ((core(g) && hasRes(g, "pods") || any(g.apiGroups(), "apps") && (hasRes(g, "deployments") || hasRes(g, "daemonsets") || hasRes(g, "statefulsets")))
+            if ((core(g) && (hasRes(g, "pods") || hasRes(g, "replicationcontrollers"))
+                    || any(g.apiGroups(), "apps") && (hasRes(g, "deployments") || hasRes(g, "daemonsets") || hasRes(g, "statefulsets") || hasRes(g, "replicasets"))
+                    || any(g.apiGroups(), "batch") && (hasRes(g, "jobs") || hasRes(g, "cronjobs")))
                     && (any(g.verbs(), "create") || any(g.verbs(), "update") || any(g.verbs(), "patch"))) f.add("tạo/sửa workload");
             if (core(g) && hasRes(g, "nodes/proxy")) f.add("nodes/proxy");
         }
         return new ArrayList<>(f);
     }
+
+    /** flags that make a subject (and a pod carrying its token) "high"; keep in sync with DANGER in security.js */
+    static boolean dangerFlag(String f) {
+        return f.equals("cluster-admin") || f.equals("đọc Secret") || f.equals("leo quyền") || f.equals("exec vào pod") || f.equals("nodes/proxy");
+    }
+
+    /** capabilities the Pod Security Standards Baseline profile allows to add */
+    private static final Set<String> BASELINE_CAPS = Set.of("AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD",
+            "NET_BIND_SERVICE", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT");
+    /** capabilities that (nearly) break container isolation */
+    private static final Set<String> DANGER_CAPS = Set.of("ALL", "SYS_ADMIN", "NET_ADMIN", "SYS_PTRACE", "SYS_MODULE", "SYS_RAWIO", "DAC_READ_SEARCH", "BPF", "PERFMON", "SYS_BOOT");
 
     private static boolean core(Grant g) { return any(g.apiGroups(), ""); }
     private static boolean hasRes(Grant g, String r) { return g.resources().contains("*") || g.resources().contains(r); }

@@ -52,7 +52,7 @@ async function openPortForward(n) {
     ${typeof contextBar === 'function' ? contextBar(n.namespace) : ''}
     <div class="m-body pf">
       ${ports.length ? `<div class="pf-ports">${ports.map((p, i) => `<label><input type="radio" name="pfport" value="${p.port}" ${i === 0 ? 'checked' : ''}>
-        <b>${p.port}</b>/${esc(p.protocol || 'TCP')}${p.name ? ` <span class="muted">(${esc(p.name)})</span>` : ''} <span class="muted">${esc(p.note || '')}</span></label>`).join('')}
+        <span class="pf-pp"><b>${p.port}</b>/${esc(p.protocol || 'TCP')}</span>${p.name ? ` <span class="muted">(${esc(p.name)})</span>` : ''} <span class="muted">${esc(p.note || '')}</span></label>`).join('')}
         <label><input type="radio" name="pfport" value="custom" ${ports.length ? '' : 'checked'}> Cổng khác <input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label></div>`
         : `<p class="muted">Không khai báo port nào.</p><label>Cổng đích <input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label>`}
       <label class="pf-local">Cổng local trên máy này <input id="pfLocal" type="number" min="1024" max="65535" placeholder="tự chọn"></label>
@@ -119,7 +119,7 @@ async function refreshPf() {
 $('pfChip').onclick = openPfList;
 $('detail').addEventListener('click', e => {
   if (!e.target.closest('[data-pf=open]') || !state.selected) return;
-  const n = state.graph?.nodes.find(x => x.id === state.selected);
+  const n = selNode();
   if (n) openPortForward(n);
 });
 refreshPf();

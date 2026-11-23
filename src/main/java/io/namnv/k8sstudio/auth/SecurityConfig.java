@@ -90,7 +90,7 @@ public class SecurityConfig {
         String key = rememberKey();
         http.authorizeHttpRequests(a -> a
                         // login page and the token-guarded remote port-forward paths (the UI port 404s those anyway)
-                        .requestMatchers("/login.html", "/login", "/favicon.ico", "/error", "/tunnel/**", "/pf/**", "/connect.java").permitAll()
+                        .requestMatchers("/login.html", "/login", "/favicon.ico", "/fonts/**", "/i18n.js", "/i18n/**", "/error", "/tunnel/**", "/pf/**", "/connect.java").permitAll()
                         .requestMatchers("/api/exec").hasRole(ADMIN)          // a shell in a pod is a write
                         .requestMatchers("/logout", "/api/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/**").authenticated()

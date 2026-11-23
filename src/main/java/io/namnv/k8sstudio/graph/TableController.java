@@ -25,10 +25,12 @@ import java.util.stream.Stream;
 public class TableController {
 
     private final GraphSnapshots snapshots;
+    private final ClusterCache cache;
     private final ObjectMapper json = new ObjectMapper();
 
-    public TableController(GraphSnapshots snapshots) {
+    public TableController(GraphSnapshots snapshots, ClusterCache cache) {
         this.snapshots = snapshots;
+        this.cache = cache;
     }
 
     // ------------------------------------------------------------------ common filters
@@ -70,7 +72,7 @@ public class TableController {
     @GetMapping("/api/table/kinds")
     public Map<String, Object> kinds(@RequestParam(defaultValue = "*") String namespace, @RequestParam(required = false) String nss,
                                      @RequestParam(defaultValue = "") String gq, @RequestParam(defaultValue = "") String gh) {
-        Graph g = snapshots.get(namespace);
+        Graph g = snapshots.table(namespace);
         Map<String, Map<String, Object>> by = new LinkedHashMap<>();
         for (Graph.Node n : scoped(g, scope(namespace, nss, gq, gh))) {
             Map<String, Object> k = by.computeIfAbsent(gkey(n), x -> {
@@ -78,13 +80,29 @@ public class TableController {
                 m.put("key", x);
                 m.put("count", 0);
                 m.put("errors", 0);
-                m.put("sample", Map.of("kind", n.kind(), "group", n.group() == null ? "" : n.group(), "id", n.id(), "name", n.name()));
+                // scope: objects of a namespaced kind always carry their namespace
+                m.put("sample", Map.of("kind", n.kind(), "group", n.group() == null ? "" : n.group(), "id", n.id(), "name", n.name(),
+                        "scope", n.namespace() != null && !n.namespace().isEmpty() ? "namespaced" : "cluster"));
                 return m;
             });
             k.put("count", (int) k.get("count") + 1);
             if ("error".equals(n.health())) k.put("errors", (int) k.get("errors") + 1);
         }
-        return Map.of("context", Objects.requireNonNullElse(g.context(), ""), "kinds", by.values());
+        // every custom resource type of the cluster, also those with no objects yet (count 0), so the menu lists them all
+        boolean all = "*".equals(namespace) || namespace.isBlank();
+        for (ClusterCache.CustomType t : cache.customTypes()) {
+            if (!t.namespaced() && !all) continue;
+            by.computeIfAbsent(t.group() + "/" + t.kind(), x -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("key", x);
+                m.put("count", 0);
+                m.put("errors", 0);
+                m.put("sample", Map.of("kind", t.kind(), "group", t.group(), "id", "", "name", "", "scope", t.namespaced() ? "namespaced" : "cluster"));
+                return m;
+            });
+        }
+        return Map.of("context", Objects.requireNonNullElse(g.context(), ""), "kinds", by.values(),
+                "unserved", cache.unservedKinds(), "crds", cache.customResourcesEnabled());
     }
 
     // ------------------------------------------------------------------ one page of one kind
@@ -102,7 +120,7 @@ public class TableController {
                                      @RequestParam(defaultValue = "50") int size,
                                      @RequestParam(defaultValue = "") String sel) throws Exception {
         size = Math.max(1, Math.min(500, size));
-        Graph g = snapshots.get(namespace);
+        Graph g = snapshots.table(namespace);
         List<Graph.Node> ofKind = scoped(g, scope(namespace, nss, gq, gh)).stream().filter(n -> gkey(n).equals(kind)).toList();
         List<String[]> colList = cols.isBlank() ? List.of() : json.readValue(cols, new TypeReference<List<List<String>>>() {})
                 .stream().map(l -> new String[]{l.get(0), l.size() > 1 ? l.get(1) : l.get(0)}).toList();

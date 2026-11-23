@@ -159,7 +159,7 @@ function lineEl(item, no) {
     while ((j = lo.indexOf(q, i)) !== -1) { out += esc(body.slice(i, j)) + '<mark>' + esc(body.slice(j, j + q.length)) + '</mark>'; i = j + q.length; }
     tx = out + esc(body.slice(i));
   }
-  const tsHtml = ts ? `<span class="ts" title="${ts}">${new Date(ts).toLocaleTimeString('vi-VN', { hour12: false })}.${ts.slice(20, 23)}</span>` : '';
+  const tsHtml = ts ? `<span class="ts" title="${ts}">${new Date(ts).toLocaleTimeString(LOCALE, { hour12: false })}.${ts.slice(20, 23)}</span>` : '';
   const tag = pod ? `<span class="pt" style="--c:${POD_COLORS[item.p % POD_COLORS.length]}" title="${esc(pod.name)}">${esc(pod.name.slice(-5))}</span>` : '';
   if (item && item.sys) div.className = 'll sys';
   div.innerHTML = `<span class="ln">${no}</span><span class="tx">${tag}${tsHtml}${tx}</span>`;

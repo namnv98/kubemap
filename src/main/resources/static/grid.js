@@ -38,7 +38,6 @@ const KIND_COLS = {
   Role: [['rules', 'Rules']], ClusterRole: [['rules', 'Rules']],
   RoleBinding: [['subjects', 'Subjects']], ClusterRoleBinding: [['subjects', 'Subjects']],
   Node: [['roles', 'Roles'], ['internalIP', 'IP'], ['kubelet', 'Kubelet'], ['cpuUsed', 'CPU'], ['cpuPct', 'CPU %'], ['memUsed', 'Memory'], ['memPct', 'Memory %']],
-  ReplicationController: [['replicas', 'Ready'], ['image', 'Image'], ['tag', 'Tag'], ...RES],
   ReplicationController: [['replicas', 'Ready'], ['images', 'Image'], ...RES],
   ResourceQuota: [], LimitRange: [],
   PriorityClass: [['value', 'Value'], ['globalDefault', 'Mặc định'], ['preemptionPolicy', 'Preemption']],
@@ -57,9 +56,21 @@ const KIND_COLS = {
   HTTPRoute: [['hosts', 'Hosts']], GRPCRoute: [['hosts', 'Hosts']], TLSRoute: [['hosts', 'Hosts']], TCPRoute: [], UDPRoute: [],
   IngressRoute: [['hosts', 'Hosts'], ['entryPoints', 'Entry points']], IngressRouteTCP: [['hosts', 'Hosts'], ['entryPoints', 'Entry points']],
   IngressRouteUDP: [['entryPoints', 'Entry points']],
+  CustomResourceDefinition: [['kind', 'Kind'], ['group', 'Group'], ['versions', 'Versions'], ['scope', 'Scope']],
+  Endpoints: [['endpoints', 'Endpoints']],
+  PodTemplate: [], ControllerRevision: [['revision', 'Revision'], ['owner', 'Thuộc về']],
+  IPAddress: [['parent', 'Gán cho']], ServiceCIDR: [['cidrs', 'CIDR']],
+  FlowSchema: [['priorityLevel', 'Priority level'], ['precedence', 'Precedence']],
+  PriorityLevelConfiguration: [['type', 'Type'], ['shares', 'Concurrency shares']],
+  ClusterTrustBundle: [['signer', 'Signer'], ['certs', 'Chứng chỉ']],
+  CSIStorageCapacity: [['storageClass', 'StorageClass'], ['capacity', 'Dung lượng']],
+  DeviceClass: [], ResourceSlice: [['driver', 'Driver'], ['node', 'Node']],
+  ResourceClaim: [], ResourceClaimTemplate: [], DeviceTaintRule: [], VolumeAttributesClass: [], PodCertificateRequest: [],
+  MutatingAdmissionPolicy: [], MutatingAdmissionPolicyBinding: [], StorageVersionMigration: [],
+  StorageVersion: [], EvictionRequest: [], Workload: [], PodGroup: [], CompositePodGroup: [], LeaseCandidate: [], ResourcePoolStatusRequest: [],
 };
 const CUSTOM_COLS = [['apiVersion', 'API']];
-const NUM_COLS = new Set(['cpu', 'memory', 'restarts', 'succeeded', 'failed', 'current', 'desired', 'minReplicas', 'maxReplicas', 'cpuUsed', 'cpuPct', 'memUsed', 'memPct', 'port', 'targetPort', 'nodePort']);
+const NUM_COLS = new Set(['revision', 'precedence', 'shares', 'certs', 'cpu', 'memory', 'restarts', 'succeeded', 'failed', 'current', 'desired', 'minReplicas', 'maxReplicas', 'cpuUsed', 'cpuPct', 'memUsed', 'memPct', 'capacity', 'request']);
 
 /* columns computed from a combined value: image → image / tag, HPA metric → now / target, node usage → amount / % */
 const splitImage = ref => {
@@ -115,6 +126,7 @@ $('grid').innerHTML = `
         <div class="gv-colw" id="gvColWrap"></div>
         <span class="gv-count" id="gvCount"></span>
         <div class="spacer"></div>
+        <button class="btn sm primary gv-new" id="gvNew" hidden title="Tạo tài nguyên mới từ YAML (mẫu theo loại đang xem)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tạo</button>
         <label class="gv-size">Mỗi trang <select id="gvSize" aria-label="Số dòng mỗi trang">${[25, 50, 100, 200].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
         <nav class="gv-pages" id="gvPages" aria-label="Phân trang"></nav>
       </div>
@@ -123,22 +135,45 @@ $('grid').innerHTML = `
       <div class="gv-foot" id="gvFoot"><kbd>j</kbd>/<kbd>k</kbd> di chuyển · <kbd>Enter</kbd> mở · <kbd>d</kbd> describe · <kbd>y</kbd> YAML · <kbd>l</kbd> log · <kbd>[</kbd>/<kbd>]</kbd> trang · <kbd>:</kbd> lệnh · <kbd>?</kbd> phím tắt</div>
     </div>
   </div>`;
-/* sidebar groups (kinds not listed here fall into "Khác"; custom resources get their own group) */
+/* sidebar groups (built-in kinds not listed here fall into "Khác"; custom resources of other API groups go to "Tuỳ chỉnh (CRD)", by group) */
+/*
+ * Built-in kinds, grouped the way most Kubernetes UIs do (Freelens, Headlamp, Rancher, OpenShift, Dashboard): cluster
+ * first, then workloads, network, storage, config; policy, access and admission after; rarely needed kinds folded.
+ * Views that are not a kind (graph, events, Helm releases) sit above, in "Tổng quan". Custom resources follow: the
+ * add-on products (CR_PRODUCTS, app.js; kind order in PRODUCT_KINDS), then "Tuỳ chỉnh (CRD)" by owning domain.
+ * A product may also map into a built-in group by its name (Gateway API, Mạng, Lưu trữ).
+ */
 const GRID_GROUPS = [
-  ['Workload', ['Pod', 'Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'ReplicaSet', 'ReplicationController', 'HorizontalPodAutoscaler', 'PodDisruptionBudget']],
-  ['Mạng', ['Service', 'Ingress', 'IngressClass', 'NetworkPolicy',
-    'Gateway', 'GatewayClass', 'HTTPRoute', 'GRPCRoute', 'TCPRoute', 'TLSRoute', 'UDPRoute',
-    'IngressRoute', 'IngressRouteTCP', 'IngressRouteUDP', 'Middleware', 'MiddlewareTCP', 'TraefikService']],
-  ['Cấu hình', ['ConfigMap', 'Secret', 'ResourceQuota', 'LimitRange']],
-  ['Lưu trữ', ['PersistentVolumeClaim', 'PersistentVolume', 'StorageClass', 'VolumeAttachment', 'CSIDriver', 'CSINode']],
-  ['Phân quyền (RBAC)', ['ServiceAccount', 'Role', 'RoleBinding', 'ClusterRole', 'ClusterRoleBinding']],
-  ['Cụm', ['Node', 'PriorityClass', 'RuntimeClass', 'Lease', 'APIService', 'MutatingWebhookConfiguration', 'ValidatingWebhookConfiguration',
-    'ValidatingAdmissionPolicy', 'ValidatingAdmissionPolicyBinding', 'CertificateSigningRequest']],
+  ['Cụm', ['Node', 'Namespace']],
+  ['Workload', ['Pod', 'Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'ReplicationController', 'Job', 'CronJob',
+    'HorizontalPodAutoscaler', 'PodDisruptionBudget', 'PodTemplate', 'ControllerRevision', 'Workload', 'PodGroup', 'CompositePodGroup', 'EvictionRequest']],
+  ['Mạng', ['Service', 'Endpoints', 'EndpointSlice', 'Ingress', 'IngressClass', 'NetworkPolicy', 'IPAddress', 'ServiceCIDR']],
+  ['Gateway API', ['Gateway', 'GatewayClass', 'HTTPRoute', 'GRPCRoute', 'TCPRoute', 'TLSRoute', 'UDPRoute', 'ListenerSet', 'BackendTLSPolicy', 'ReferenceGrant']],
+  ['Lưu trữ', ['PersistentVolumeClaim', 'PersistentVolume', 'StorageClass', 'VolumeAttributesClass', 'CSIDriver', 'CSINode', 'CSIStorageCapacity', 'VolumeAttachment']],
+  ['Cấu hình', ['ConfigMap', 'Secret']],
+  ['Chính sách', ['ResourceQuota', 'LimitRange', 'PriorityClass', 'RuntimeClass']],
+  ['Phân quyền (RBAC)', ['ServiceAccount', 'Role', 'RoleBinding', 'ClusterRole', 'ClusterRoleBinding', 'CertificateSigningRequest', 'ClusterTrustBundle',
+    'PodCertificateRequest']],
+  ['Admission & API', ['MutatingWebhookConfiguration', 'ValidatingWebhookConfiguration', 'ValidatingAdmissionPolicy', 'ValidatingAdmissionPolicyBinding',
+    'MutatingAdmissionPolicy', 'MutatingAdmissionPolicyBinding', 'APIService', 'FlowSchema', 'PriorityLevelConfiguration']],
+  ['Thiết bị (DRA)', ['ResourceClaim', 'ResourceClaimTemplate', 'ResourceSlice', 'DeviceClass', 'DeviceTaintRule', 'ResourcePoolStatusRequest']],
+  ['Nâng cao', ['Lease', 'LeaseCandidate', 'StorageVersionMigration', 'StorageVersion']],
 ];
+/* kind order inside an add-on product's group (its other kinds follow by name) */
+const PRODUCT_KINDS = {
+  Traefik: ['IngressRoute', 'IngressRouteTCP', 'IngressRouteUDP', 'Middleware', 'MiddlewareTCP', 'TraefikService', 'TLSOption', 'TLSStore',
+    'ServersTransport', 'ServersTransportTCP'],
+  'k3s / RKE2': ['Addon', 'ETCDSnapshotFile'],
+  'Helm controller': ['HelmChart', 'HelmChartConfig'],
+};
+/* groups folded the first time (until the user opens them): rarely needed, admin-level kinds */
+const NAV_FOLDED_DEFAULT = ['Nâng cao', 'Thiết bị (DRA)'];
+const CRD_GROUP = 'Tuỳ chỉnh (CRD)';
+const CRD_SPLIT = 40; // more kinds than this under one domain: headed per API group
 gv.navQ = '';
 gv.mini = store.get('grid2.mini') === '1';
 gv.showEmpty = store.get('grid2.showEmpty') === '1';
-gv.navFolded = new Set((() => { try { return JSON.parse(store.get('grid2.navFolded') || '[]'); } catch { return []; } })());
+gv.navFolded = new Set((() => { try { const v = store.get('grid2.navFolded'); return v == null ? NAV_FOLDED_DEFAULT : JSON.parse(v); } catch { return NAV_FOLDED_DEFAULT; } })());
 $('gvSize').value = String(gv.size);
 
 const gkey = n => (n.group ? n.group + '/' + n.kind : n.kind); // custom kinds of different API groups stay apart
@@ -256,7 +291,7 @@ function gridStatus(n, cols) {
  */
 const HIDDEN_INFO = new Set(['lỗi', 'podNodes', 'images', 'ports', 'replicas_', 'note']);
 function columnModel(n0, list, nsCol) {
-  const kindCols = (!n0.group || KNOWN_CR[n0.kind]) && KIND_COLS[n0.kind] ? KIND_COLS[n0.kind] : CUSTOM_COLS;
+  const kindCols = (!n0.group || knownCR(n0)) && KIND_COLS[n0.kind] ? KIND_COLS[n0.kind] : CUSTOM_COLS;
   const base = [...(nsCol ? [['namespace', 'Namespace']] : []), ['status', 'Trạng thái'], ...kindCols, ['age', 'Tuổi']];
   const seen = new Set(['name', ...base.map(c => c[0])]);
   const extras = [];
@@ -301,6 +336,7 @@ function gridScope() {
   if (state.nsMulti) p.set('nss', [...state.nsMulti].join(','));
   return p;
 }
+$('gvNew').onclick = () => typeof openCreate === 'function' && openCreate({ key: gridTabKey() });
 function gridTabKey() { // the kind picked (a section key, or a plain kind from ":po")
   if (gv.kinds.has(gv.kind)) return gv.kind;
   for (const [k, x] of gv.kinds) if (x.sample.kind === gv.kind) return k;
@@ -326,6 +362,7 @@ async function gridLoad() {
     const [k, t] = await Promise.all([kinds, table]);
     if (seq !== gv.seq) return; // a newer request is on its way
     gv.kinds = new Map(k.kinds.map(x => [x.key, x])); gv.kindsCtx = k.context;
+    gv.unserved = new Set(k.unserved || []); gv.crdsListed = !!k.crds;
     if (t) { gv.data = t; gv.dataKey = key; gv.page = t.page; gv.followSel = false; }
     gv.err = null;
   } catch (e) { if (seq === gv.seq) gv.err = e.message; }
@@ -333,6 +370,7 @@ async function gridLoad() {
 }
 
 function paintGrid() {
+  $('gvNew').hidden = !state.writeEnabled || typeof openCreate !== 'function';
   if (!gv.kinds.size && !state.graph) return;
   // the sidebar lists every kind, also those with nothing in the chosen namespaces / filters (count 0, dimmed):
   // the built-in ones always, custom resources once seen in this cluster. sample(k) stands in for icon, label, info.
@@ -342,47 +380,81 @@ function paintGrid() {
   gv.kinds.forEach((x, k) => { const s = { ...x.sample, group: x.sample.group || null }; groups.set(k, { n: x.count, err: x.errors }); samples.set(k, s); gv.seen.set(k, s); });
   gv.seen.forEach((n, k) => { if (!groups.has(k)) { groups.set(k, { n: 0, err: 0 }); samples.set(k, n); } });
   const haveKind = new Set([...samples.values()].map(n => n.kind));
-  GRID_GROUPS.forEach(([, ks]) => ks.forEach(k => { if (!haveKind.has(k)) { groups.set(k, { n: 0, err: 0 }); samples.set(k, { kind: k, id: '', name: '' }); } }));
+  // placeholders (count 0) for the menu's kinds, except those this cluster doesn't have: optional APIs it doesn't serve,
+  // and well-known custom resources whose CRD isn't installed (the server lists every installed CRD, even empty)
+  const absent = k => gv.unserved?.has(k) || (gv.crdsListed && KNOWN_CR[k] && !KINDS[k]);
+  GRID_GROUPS.forEach(([, ks]) => ks.forEach(k => { if (!haveKind.has(k) && !absent(k)) { groups.set(k, { n: 0, err: 0 }); samples.set(k, { kind: k, id: '', name: '' }); } }));
   const cnt = k => groups.get(k).n;
   const sample = k => samples.get(k);
-  const known = n => !n.group || KNOWN_CR[n.kind]; // built-in, or a well-known CR (Gateway API, Traefik)
+  const known = n => !n.group || knownCR(n); // built-in, or a well-known CR (Gateway API, Traefik, k3s)
   const rank = n => (!known(n) ? 1000 : GRID_ORDER.indexOf(n.kind) >= 0 ? GRID_ORDER.indexOf(n.kind) : 500);
   const order = [...groups.keys()].sort((a, b) => rank(sample(a)) - rank(sample(b)) || a.localeCompare(b));
   // the chosen kind (by section key, or by plain kind from ":po"); fall back to Pod / the first kind of the view
-  let tab = groups.has(gv.kind) ? gv.kind : order.find(k => sample(k).kind === gv.kind);
+  let tab = groups.has(gv.kind) ? gv.kind : order.find(k => sample(k).kind === gv.kind && known(sample(k))) || order.find(k => sample(k).kind === gv.kind);
   if (!tab) tab = order.includes('Pod') && cnt('Pod') ? 'Pod' : order.find(k => cnt(k)) || order[0];
   const label = k => kindInfo(sample(k)).label;
-  const item = k => {
+  const item = (k, note = '') => {
     const n0 = sample(k), bad = groups.get(k).err;
     return `<button role="tab" data-gtab="${esc(k)}" class="${gv.open && tab === k ? 'on' : ''} ${cnt(k) ? '' : 'empty'}" aria-selected="${tab === k}" style="--c:${kindInfo(n0).color}"
-      title="${esc(label(k))} · ${cnt(k)}${n0.group ? ' · ' + esc(n0.group) : ''}${bad ? ` · ${bad} lỗi` : ''}"><span class="ic">${icon(iconKind(n0))}</span><span class="l">${esc(label(k))}</span>${bad ? '<i class="bad"></i>' : ''}<span class="n">${cnt(k)}</span></button>`;
+      title="${esc(label(k))}${label(k) !== n0.kind ? ' (' + esc(n0.kind) + ')' : ''} · ${cnt(k)}${n0.group ? ' · ' + esc(n0.group) : ''}${bad ? ` · ${bad} lỗi` : ''}"><span class="ic">${icon(iconKind(n0))}</span><span class="l">${esc(label(k))}${note ? ` <small>${esc(note)}</small>` : ''}</span>${bad ? '<i class="bad"></i>' : ''}<span class="n">${cnt(k)}</span></button>`;
   };
   const nq = gv.navQ.toLowerCase();
-  const byGroupOrder = kinds => (a, b) => kinds.indexOf(sample(a).kind) - kinds.indexOf(sample(b).kind);
-  const navGroups = GRID_GROUPS.map(([name, kinds]) => [name, order.filter(k => known(sample(k)) && kinds.includes(sample(k).kind)).sort(byGroupOrder(kinds))]);
+  // listed kinds in the group's order, then the product's other kinds (e.g. hub.traefik.io) by name
+  const posIn = (kinds, k) => { const i = kinds.indexOf(sample(k).kind); return i < 0 ? 1e3 : i; };
+  const byGroupOrder = kinds => (a, b) => posIn(kinds, a) - posIn(kinds, b) || coll.compare(label(a), label(b));
+  const product = n => crProduct(n.group);
+  const navGroups = GRID_GROUPS.map(([name, kinds]) => [name, order.filter(k => {
+    const n = sample(k);
+    return product(n) ? product(n) === name : known(n) && kinds.includes(n.kind);
+  }).sort(byGroupOrder(kinds))]);
+  // add-on products (Traefik, k3s, cert-manager, Istio…): a group each, by name, after the built-in groups
+  const fixed = new Set(GRID_GROUPS.map(g => g[0])), byProduct = new Map();
+  order.forEach(k => { const p = product(sample(k)); if (p && !fixed.has(p)) byProduct.set(p, [...(byProduct.get(p) || []), k]); });
+  [...byProduct].sort((a, b) => a[0].localeCompare(b[0])).forEach(([p, ks]) => navGroups.push([p, ks.sort(byGroupOrder(PRODUCT_KINDS[p] || []))]));
   const listed = new Set(GRID_GROUPS.flatMap(g => g[1]));
-  navGroups.push(['Khác', order.filter(k => known(sample(k)) && !listed.has(sample(k).kind))]);
-  navGroups.push(['Tuỳ chỉnh (CRD)', order.filter(k => !known(sample(k)))]);
+  navGroups.push(['Khác', order.filter(k => !sample(k).group && !listed.has(sample(k).kind) && sample(k).kind !== 'CustomResourceDefinition')]);
+  // other custom resources: headed by the owning domain; a domain with very many kinds (Crossplane providers, ACK)
+  // is headed per API group instead. Same kind name twice under one heading: the label says which group.
+  const crds = order.filter(k => sample(k).group && !product(sample(k)));
+  const perDomain = new Map();
+  crds.forEach(k => { const d = ownerDomain(sample(k).group); perDomain.set(d, (perDomain.get(d) || 0) + 1); });
+  const crdHead = new Map(crds.map(k => { const g = sample(k).group, d = ownerDomain(g); return [k, perDomain.get(d) > CRD_SPLIT ? g : d]; }));
+  const headKinds = new Map();
+  crds.forEach(k => { const h = crdHead.get(k) + '|' + sample(k).kind; headKinds.set(h, (headKinds.get(h) || 0) + 1); });
+  const crdNote = k => { const n = sample(k), h = crdHead.get(k);
+    return headKinds.get(h + '|' + n.kind) > 1 ? (n.group.endsWith('.' + h) ? n.group.slice(0, -h.length - 1) : n.group) : ''; };
+  const crdDefs = order.filter(k => !sample(k).group && sample(k).kind === 'CustomResourceDefinition'); // the definitions themselves, first
+  navGroups.push([CRD_GROUP, crdDefs.concat(crds.sort((a, b) => crdHead.get(a).localeCompare(crdHead.get(b)) || coll.compare(label(a), label(b))
+    || sample(a).group.localeCompare(sample(b).group)))]);
   const shown = k => gv.showEmpty || nq || cnt(k) || (gv.open && k === tab);
   const hiddenEmpty = navGroups.reduce((t, [, ks]) => t + ks.filter(k => !shown(k)).length, 0);
   $('gvTabs').innerHTML = appNavTop(nq) + navGroups.map(([name, ks]) => {
     const list = ks.filter(k => shown(k) && (!nq || label(k).toLowerCase().includes(nq) || k.toLowerCase().includes(nq)));
-    if (!list.length) return '';
-    if (gv.mini) return `<section class="gv-ng" title="${esc(name)}">${list.map(item).join('')}</section>`; // icon rail: no folding
+    const pre = [];
+    if (!list.length && !pre.length) return '';
+    if (gv.mini) return `<section class="gv-ng" title="${esc(name)}">${pre.join('')}${list.map(item).join('')}</section>`; // icon rail: no folding
+    // other custom resources: a small heading per owning domain (or API group)
+    const items = name !== CRD_GROUP ? list.map(k => item(k))
+      : list.flatMap((k, i) => { const h = crdHead.get(k);
+          if (h === crdHead.get(list[i - 1])) return [item(k, crdNote(k))];
+          const gs = [...new Set(crds.filter(x => crdHead.get(x) === h).map(x => sample(x).group))].sort();
+          return [`<div class="gv-nsub" title="${esc(gs.join('\n'))}">${esc(h)}</div>`, item(k, crdNote(k))]; });
     const folded = !nq && gv.navFolded.has(name);
-    const total = list.reduce((t, k) => t + cnt(k), 0);
-    const holdsTab = gv.open && list.includes(tab), bad = list.some(k => groups.get(k).err > 0);
+    const holdsTab = gv.open && list.includes(tab) || (pre.length && typeof hm !== 'undefined' && hm.open), bad = list.some(k => groups.get(k).err > 0);
     return `<section class="gv-ng ${folded ? 'folded' : ''}"><button class="gv-nh" data-navfold="${esc(name)}" aria-expanded="${!folded}" title="${folded ? 'Mở' : 'Gập'} nhóm ${esc(name)}">
       <span>${esc(name)}</span>
-      ${folded && holdsTab ? `<i class="cur-dot" title="Đang xem ${esc(label(tab))}" style="--c:${kindInfo(sample(tab)).color}"></i>` : ''}${folded && bad ? '<i class="bad-dot"></i>' : ''}<span class="n">${total}</span><svg class="i caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      ${folded ? '' : `<div class="gv-ni">${list.map(item).join('')}</div>`}</section>`;
+      ${folded && holdsTab ? `<i class="cur-dot" title="Đang xem ${esc(label(tab))}" style="--c:${kindInfo(sample(tab)).color}"></i>` : ''}${folded && bad ? '<i class="bad-dot"></i>' : ''}<svg class="i caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      ${folded ? '' : `<div class="gv-ni">${pre.join('')}${items.join('')}</div>`}</section>`;
   }).join('') + appNavTools(nq)
     + (!nq && !gv.mini && (hiddenEmpty || gv.showEmpty) ? `<button class="gv-empt" data-showempty>${gv.showEmpty ? 'Ẩn các loại không có tài nguyên' : `Hiện ${hiddenEmpty} loại không có tài nguyên`}</button>` : '');
   $('gvNav').classList.toggle('mini', gv.mini);
   document.body.classList.toggle('nav-mini', gv.mini);
   $('gvMini').title = $('gvMini').ariaLabel = gv.mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
   if (!gv.open) return; // closed: only the menu is kept up to date
-  $('gvKindSel').innerHTML = navGroups.filter(g => g[1].length).map(([name, ks]) => `<optgroup label="${esc(name)}">${ks.map(k =>
+  // the kind select: one optgroup per sidebar heading for the other custom resources
+  const selGroups = navGroups.flatMap(([name, ks]) => name !== CRD_GROUP ? [[name, ks]]
+    : [...new Set(ks.map(k => crdHead.get(k)))].map(h => [`CRD · ${h}`, ks.filter(k => crdHead.get(k) === h)]));
+  $('gvKindSel').innerHTML = selGroups.filter(g => g[1].length).map(([name, ks]) => `<optgroup label="${esc(name)}">${ks.map(k =>
     `<option value="${esc(k)}" ${tab === k ? 'selected' : ''}>${esc(label(k))} (${cnt(k)})</option>`).join('')}</optgroup>`).join('');
   $('gvInfoWrap').hidden = !tab;
   if (tab) {
@@ -432,7 +504,8 @@ function paintGrid() {
     const click = !only ? (active.length > 1 && i >= 0 ? 'chỉ sắp xếp theo cột này' : 'sắp xếp tăng dần') : active[0][1] > 0 ? 'đổi sang giảm dần' : 'bỏ sắp xếp';
     const shift = i < 0 ? 'thêm làm tiêu chí phụ' : active[i][1] > 0 ? 'đổi tiêu chí này sang giảm dần' : 'bỏ tiêu chí này';
     return `<th data-sort="${c}" class="${cls} ${i >= 0 ? 'on' : ''}" aria-sort="${i >= 0 ? (active[i][1] > 0 ? 'ascending' : 'descending') : 'none'}" title="Bấm: ${click} · Shift+bấm: ${shift}"><span>${l}${sortIcon(c)}</span></th>`; };
-  const mono = new Set(['podIP', 'clusterIP', 'images', 'image', 'tag', 'cpu', 'memory', 'cpuUsed', 'memUsed', 'internalIP', 'kubelet', 'ports', 'port', 'targetPort', 'nodePort', 'schedule', 'capacity', 'request', 'metricNow', 'metricTarget']);
+  // code-like values (addresses, images, ports, cron) in mono; quantities stay in the UI font with tabular figures
+  const mono = new Set(['podIP', 'clusterIP', 'images', 'image', 'tag', 'internalIP', 'kubelet', 'ports', 'port', 'targetPort', 'nodePort', 'schedule', 'cidrs', 'parent']);
   const cell = (n, c) => {
     const t = cellText(n, c);
     if (t === '' || t == null) return '<span class="dash">—</span>';
@@ -443,11 +516,11 @@ function paintGrid() {
       const pct = +r[2] ? Math.min(100, Math.round(100 * r[1] / r[2])) : 0;
       // a healthy object with an incomplete ratio (a Completed pod's 0/1) is finished, not failing: neutral grey
       const col = +r[2] === 0 || (pct < 100 && n.health === 'ok') ? 'var(--border-strong)' : pct === 100 ? 'var(--ok)' : pct === 0 ? 'var(--error)' : 'var(--warn)';
-      return `<span class="ratio-c ${pct < 100 && n.health === 'error' ? 'r-bad' : pct < 100 && n.health === 'warn' ? 'r-warn' : ''}"><span class="mono">${esc(r[1] + '/' + r[2])}</span><span class="rb"><i style="width:${pct}%;background:${col}"></i></span></span>`;
+      return `<span class="ratio-c ${pct < 100 && n.health === 'error' ? 'r-bad' : pct < 100 && n.health === 'warn' ? 'r-warn' : ''}"><span class="rn">${esc(r[1] + '/' + r[2])}</span><span class="rb"><i style="width:${pct}%;background:${col}"></i></span></span>`;
     }
     return mono.has(c) ? `<span class="mono">${esc(t)}</span>` : esc(t);
   };
-  const created = n => { const d = Date.parse(n.created); return isNaN(d) ? '' : new Date(d).toLocaleString('vi-VN'); };
+  const created = n => { const d = Date.parse(n.created); return isNaN(d) ? '' : new Date(d).toLocaleString(LOCALE); };
   const quick = n => `<span class="ra">${typeof podsFor === 'function' && podsFor(n.id).length ? `<button data-row="logs" title="Log (l)"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>` : ''}
     <button data-row="describe" title="Describe (d)"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h6"/></svg></button>
     <button data-row="yaml" title="YAML (y)"><svg class="i" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></button></span>`;
@@ -537,24 +610,56 @@ function gridOpen(tab) {
   renderGrid();
 }
 /* (i) next to the title: what the selected kind is (texts in kinddocs.js) */
+/* namespaced or cluster-scoped: from the server's sample, else (a kind with no objects here) the built-in list; '' = unknown */
+const CLUSTER_KINDS = new Set(['Node', 'Namespace', 'PersistentVolume', 'StorageClass', 'VolumeAttributesClass', 'CSIDriver', 'CSINode', 'VolumeAttachment',
+  'ClusterRole', 'ClusterRoleBinding', 'CustomResourceDefinition', 'IngressClass', 'PriorityClass', 'RuntimeClass', 'APIService',
+  'MutatingWebhookConfiguration', 'ValidatingWebhookConfiguration', 'ValidatingAdmissionPolicy', 'ValidatingAdmissionPolicyBinding',
+  'MutatingAdmissionPolicy', 'MutatingAdmissionPolicyBinding', 'CertificateSigningRequest', 'ClusterTrustBundle', 'FlowSchema',
+  'PriorityLevelConfiguration', 'IPAddress', 'ServiceCIDR', 'GatewayClass', 'DeviceClass', 'ResourceSlice', 'DeviceTaintRule',
+  'StorageVersion', 'StorageVersionMigration']);
+const kindScope = n => n.scope || (n.namespace ? 'namespaced' : n.group ? '' : CLUSTER_KINDS.has(n.kind) ? 'cluster' : 'namespaced');
+/* section headings of the info popovers (kind ⓘ here, field ⓘ in fielddocs.js): an icon, the title, a rule */
+const PI_ICONS = {
+  like: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  dia: '<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4.5v7"/>',
+  use: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/>',
+  tip: '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  rel: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+};
+const piHead = (ic, t) => `<h4 class="pi-h pi-${ic}"><svg class="i" viewBox="0 0 24 24">${PI_ICONS[ic]}</svg><span>${t}</span></h4>`;
+const piLike = t => `<div class="ki-like">${piHead('like', 'Hình dung')}<p>${esc(t)}</p></div>`;
+const PI_DOC = '<svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 function toggleKindInfo(on) {
   gv.info = on; $('gvInfo').hidden = !on; $('gvInfoBtn').setAttribute('aria-expanded', String(on));
   if (!on || !gv.infoNode) return;
-  const n = gv.infoNode, k = kindInfo(n), d = (!n.group || KNOWN_CR[n.kind]) && KIND_DOCS[n.kind] || CUSTOM_DOC;
-  const list = (t, xs) => (xs && xs.length ? `<div class="ki-s"><div class="ki-h">${t}</div><ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+  const n = gv.infoNode, k = kindInfo(n), d = (!n.group || knownCR(n)) && KIND_DOCS[n.kind] || CUSTOM_DOC;
+  const list = (ic, t, xs) => (xs && xs.length ? `<div class="ki-s ki-${ic}">${piHead(ic, t)}<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
   const rel = (d.rel || []).map(r => {
     const tab = gv.infoKinds.get(r), c = (KINDS[r] || KNOWN_CR[r] || CUSTOM).color;
     return tab ? `<button class="ki-rel" data-kgo="${esc(tab)}" style="--c:${c}" title="Xem danh sách ${esc(r)}">${icon(r)}${esc(r)}</button>`
                : `<span class="ki-rel off" style="--c:${c}" title="Cluster đang không có ${esc(r)} nào (theo bộ lọc hiện tại)">${icon(r)}${esc(r)}</span>`;
   }).join('');
   const url = d.doc ? (/^https?:/.test(d.doc) ? d.doc : K8S_DOCS + d.doc) : null;
+  // how the pieces connect: a diagram (diagram.js); its boxes open their kind's list
+  const flow = typeof kdHtml === 'function' ? kdHtml(kdGraph(d), n.kind, gv.infoKinds) : '';
+  const scope = kindScope(n) === 'cluster' ? 'Tài nguyên cấp cluster' : kindScope(n) === 'namespaced' ? 'Tài nguyên trong namespace' : '';
+  const cols = list('use', 'Dùng khi', d.use) + list('tip', 'Lưu ý', d.tips);
   $('gvInfo').innerHTML = `<div class="ki-top"><span class="k" style="--c:${k.color}">${icon(iconKind(n))}</span>
-      <div><b>${esc(n.kind)}</b><small>${esc(n.group ? n.group : n.namespace ? 'Tài nguyên trong namespace' : 'Tài nguyên cấp cluster')}</small></div>
+      <div><b>${esc(n.kind)}</b><span class="ki-tags">${n.group ? `<span class="ki-tag mono">${esc(n.group)}</span>` : ''}${scope ? `<span class="ki-tag">${esc(scope)}</span>` : ''}</span></div>
       <button class="icon-btn sm ki-x" data-kclose title="Đóng (Esc)" aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <p class="ki-what">${esc(d.what)}</p>
-    ${list('Dùng khi', d.use)}${list('Lưu ý', d.tips)}
-    ${rel ? `<div class="ki-s"><div class="ki-h">Liên quan</div><div class="ki-rels">${rel}</div></div>` : ''}
-    ${url ? `<a class="ki-doc" href="${esc(url)}" target="_blank" rel="noopener">Tài liệu chính thức <svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>` : ''}`;
+    <div class="ki-body">
+      <p class="ki-what">${esc(d.what)}</p>
+      ${d.like ? piLike(d.like) : ''}
+      ${flow ? `<div class="ki-s ki-dia">${piHead('dia', 'Cách các phần nối với nhau')}<div class="ki-box">${flow}</div></div>` : ''}
+      ${cols ? `<div class="ki-cols">${cols}</div>` : ''}
+      ${rel || url ? `<div class="ki-foot">${rel ? `<div class="ki-s">${piHead('rel', 'Liên quan')}<div class="ki-rels">${rel}</div></div>` : '<span></span>'}
+        ${url ? `<a class="ki-doc" href="${esc(url)}" target="_blank" rel="noopener">Tài liệu chính thức ${PI_DOC}</a>` : ''}</div>` : ''}
+    </div>`;
+  // keep it on screen: shift left when the popover would run past the right edge
+  const pop = $('gvInfo'); pop.style.left = '';
+  const over = pop.getBoundingClientRect().right - (innerWidth - 12);
+  if (over > 0) pop.style.left = -over + 'px';
+  if (typeof kdDraw === 'function') requestAnimationFrame(() => kdDraw(pop));
 }
 /* menu sections above the resource kinds: Tổng quan (events, Helm) and Bảo mật (its three areas; the open one lists its items) */
 const NAV_TL = '<svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>';
@@ -578,16 +683,19 @@ function appNavTop(nq) {
   const tlOn = typeof tl !== 'undefined' && tl.open;
   const items = [];
   if (hitNav(nq, 'Sơ đồ quan hệ')) items.push(navItem('data-appv="graph"', { on: graphOn, c: '#8b5cf6', svg: NAV_GRAPH, label: 'Sơ đồ quan hệ' }));
-  if (typeof tl !== 'undefined' && hitNav(nq, 'Sự kiện (events)')) items.push(navItem('data-appv="timeline"', { on: tlOn, c: '#6366f1', svg: NAV_TL, label: 'Sự kiện (events)' }));
-  return navSection('Tổng quan', items, { cur: graphOn || tlOn });
+  if (typeof tl !== 'undefined' && hitNav(nq, 'Sự kiện')) items.push(navItem('data-appv="timeline"', { on: tlOn, c: '#6366f1', svg: NAV_TL, label: 'Sự kiện' }));
+  items.push(...appNavHelm(nq)); // Helm releases: a view, not a kind
+  return navSection('Tổng quan', items, { cur: graphOn || tlOn || (typeof hm !== 'undefined' && hm.open) });
 }
-/* bottom of the menu: tools working on top of the resources (Helm packages, security checks) */
+/* Helm releases: an entry of "Tổng quan" (a view, not a kind) */
+function appNavHelm(nq) {
+  if (typeof hm === 'undefined' || !hitNav(nq, 'Helm releases')) return [];
+  return [navItem('data-appv="helm"', { on: hm.open, c: '#0f62fe', svg: HELM_ICON(), label: 'Helm releases', n: hm.list.length || '' })];
+}
+/* bottom of the menu: security checks working on top of the resources */
 function appNavTools(nq) {
-  const items = [];
-  if (typeof hm !== 'undefined' && hitNav(nq, 'Releases')) items.push(navItem('data-appv="helm"', { on: hm.open, c: '#0f62fe', svg: HELM_ICON(), label: 'Releases', n: hm.list.length || '' }));
   const sec = typeof secAppNav === 'function' ? secAppNav(nq, gv.mini) : { items: [] };
-  return navSection('Helm', items, { cur: typeof hm !== 'undefined' && hm.open })
-    + navSection('Kiểm tra bảo mật', sec.items, { cur: sec.cur, bad: sec.bad });
+  return navSection('Kiểm tra bảo mật', sec.items, { cur: sec.cur, bad: sec.bad });
 }
 
 /* scroll anchoring for live re-renders: the first row below the sticky header, and how far below it is */

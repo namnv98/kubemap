@@ -35,22 +35,31 @@ const SEC_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.
 $('security').innerHTML = `
   <div class="gv-body" id="sxFrame">
     <div class="gv-main">
-      <div class="gv-bar">
+      <div class="gv-bar sx-hbar">
         <select class="gv-kindsel" id="sxSel" aria-label="Mục bảo mật"></select>
         <div class="gv-title" id="sxTitle"></div>
         <div class="gv-infow" id="sxInfoWrap"><button class="icon-btn sm gv-ibtn" id="sxInfoBtn" aria-expanded="false" aria-controls="sxInfo"
           title="Mục này là gì, sửa thế nào?"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
           <div class="gv-pop gv-kinfo" id="sxInfo" role="dialog" aria-label="Giải thích" hidden></div></div>
-        <div class="search sm"><svg class="i lead" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="secQ" type="search" placeholder="Tìm theo tên, namespace, chi tiết…" autocomplete="off" aria-label="Tìm trong bảng"></div>
-        <div class="seg gv-hf" id="sxSev" role="group" aria-label="Lọc theo mức độ"></div>
-        <span class="gv-count" id="sxCount"></span>
         <div class="spacer"></div>
-        <button class="btn sm ghost" id="sxExpAll" data-expall="1" style="display:none">Mở tất cả</button>
         <button class="icon-btn sm" id="secClose" title="Đóng" aria-label="Đóng bảo mật"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <div class="gv-active sx-sub" id="sxSub" hidden></div>
-      <div class="gv-wrap" tabindex="0" id="secBody" aria-label="Bảng bảo mật"></div>
+      <div class="sx-page" id="sxPage">
+        <p class="sx-desc" id="sxDesc"></p>
+        <section class="sx-panel" id="sxFacets" aria-label="Lọc theo loại" hidden></section>
+        <section class="sx-panel sx-sub" id="sxSub" hidden></section>
+        <section class="sx-tcard">
+          <div class="sx-tbar">
+            <div class="search sm"><svg class="i lead" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input id="secQ" type="search" placeholder="Tìm theo tên, namespace, chi tiết…" autocomplete="off" aria-label="Tìm trong bảng"></div>
+            <div class="seg gv-hf" id="sxSev" role="group" aria-label="Lọc theo mức độ"></div>
+            <span class="gv-count" id="sxCount"></span>
+            <div class="spacer"></div>
+            <button class="btn sm ghost" id="sxExpAll" data-expall="1" style="display:none">Mở tất cả</button>
+          </div>
+          <div class="sx-twrap" tabindex="0" id="secBody" aria-label="Bảng bảo mật"></div>
+        </section>
+      </div>
     </div>
   </div>`;
 
@@ -67,66 +76,66 @@ const worstOf = ls => ls.reduce((a, l) => SEV_RANK[l] < SEV_RANK[a] ? l : a, 'ok
 const CHECKS = {
   privileged: { t: 'Container chạy ở chế độ privileged', why: 'Container có toàn quyền như root trên máy chủ (node): truy cập mọi thiết bị, tắt mọi lớp cách ly. Bị chiếm container = bị chiếm cả node.',
     fix: 'securityContext:\n  privileged: false' },
-  hostNetwork: { t: 'Pod dùng chung mạng với máy chủ', why: 'Pod mở cổng thẳng trên card mạng của node và thấy được traffic của node. Nếu pod bị chiếm, kẻ tấn công đứng ngay trong mạng của máy chủ.',
+  hostNetwork: { t: 'Pod dùng chung mạng với máy chủ', why: 'Pod dùng chung network namespace với node: mở cổng thẳng trên IP của node, thấy mọi card mạng và gọi được các dịch vụ chỉ nghe trên localhost của node. NetworkPolicy thường không áp được cho pod này. Baseline không cho phép.',
     fix: 'spec:\n  hostNetwork: false   # dùng Service để expose cổng' },
-  hostPID: { t: 'Pod nhìn thấy tiến trình của máy chủ', why: 'Pod đọc được thông tin, biến môi trường của mọi tiến trình trên node và có thể kill chúng.', fix: 'spec:\n  hostPID: false' },
-  hostIPC: { t: 'Pod dùng chung bộ nhớ IPC với máy chủ', why: 'Pod đọc/ghi được vùng nhớ chia sẻ của các tiến trình khác trên node.', fix: 'spec:\n  hostIPC: false' },
-  hostPath: { t: 'Gắn thư mục của máy chủ vào pod', why: 'Container đọc/sửa trực tiếp file trên node. Gắn các thư mục như /, /etc, /var/run/docker.sock gần như tương đương chiếm quyền node.',
+  hostPID: { t: 'Pod nhìn thấy tiến trình của máy chủ', why: 'Pod dùng chung PID namespace với node: thấy mọi tiến trình trên node (qua /proc), và nếu đủ quyền thì đọc được thông tin hoặc kill chúng. Baseline không cho phép.', fix: 'spec:\n  hostPID: false' },
+  hostIPC: { t: 'Pod dùng chung bộ nhớ IPC với máy chủ', why: 'Pod dùng chung IPC namespace với node: đọc/ghi được vùng nhớ chia sẻ của các tiến trình khác trên node. Baseline không cho phép.', fix: 'spec:\n  hostIPC: false' },
+  hostPath: { t: 'Gắn thư mục của máy chủ vào pod', why: 'Container đọc/sửa trực tiếp file trên node. Gắn các thư mục như /, /etc, /var/run/docker.sock gần như tương đương chiếm quyền node. Baseline cấm mọi hostPath; nếu buộc phải dùng thì chỉ mount read-only.',
     fix: '# dùng PVC, emptyDir hoặc ConfigMap thay cho hostPath\n# nếu bắt buộc, chỉ cho đọc:\nvolumeMounts:\n- name: host\n  mountPath: /host\n  readOnly: true' },
-  capabilities: { t: 'Cấp thêm quyền Linux nguy hiểm', why: 'Linux capabilities như NET_ADMIN (sửa cấu hình mạng) hay SYS_ADMIN (gần như root) mở rộng những gì container được làm trên node.',
-    fix: 'securityContext:\n  capabilities:\n    drop: ["ALL"]\n    add: []   # chỉ thêm đúng cái thật sự cần' },
-  saToken: { t: 'Pod mang theo token có quyền lớn', why: 'Kubernetes tự gắn token của ServiceAccount vào pod. Token này có quyền lớn trên cluster, nên ai chiếm được pod cũng có luôn những quyền đó.',
-    fix: '# giảm quyền của ServiceAccount (mục "Ai làm được gì"), hoặc\n# nếu app không gọi Kubernetes API:\nspec:\n  automountServiceAccountToken: false' },
-  root: { t: 'Container có thể chạy bằng root', why: 'Nếu ứng dụng có lỗ hổng, kẻ tấn công có quyền root bên trong container, dễ thoát ra máy chủ hơn.',
+  capabilities: { t: 'Cấp thêm quyền Linux nguy hiểm', why: 'Linux capabilities như NET_ADMIN (sửa cấu hình mạng) hay SYS_ADMIN (gần như root) mở rộng những gì container được làm trên node. Baseline chỉ cho thêm một danh sách nhỏ (CHOWN, SETUID, NET_BIND_SERVICE…); Restricted bắt buộc drop ALL, chỉ được thêm NET_BIND_SERVICE.',
+    fix: 'securityContext:\n  capabilities:\n    drop: ["ALL"]\n    add: ["NET_BIND_SERVICE"]   # chỉ khi cần mở cổng < 1024' },
+  saToken: { t: 'Pod mang theo token có quyền lớn', why: 'Mặc định Kubernetes tự gắn token của ServiceAccount vào pod. Token này có quyền lớn trên cluster, nên ai chiếm được pod cũng có luôn những quyền đó.',
+    fix: '# giảm quyền của ServiceAccount (mục "Ai làm được gì"), hoặc\n# nếu app không gọi Kubernetes API:\nspec:\n  automountServiceAccountToken: false\n# (cũng đặt được trên chính ServiceAccount; giá trị trên Pod được ưu tiên)' },
+  root: { t: 'Container có thể chạy bằng root', why: 'Không đặt runAsUser thì container chạy theo user khai báo trong image, thường là root. Nếu ứng dụng có lỗ hổng, kẻ tấn công có quyền root bên trong container, dễ thoát ra máy chủ hơn. runAsNonRoot: true khiến kubelet từ chối khởi động container nếu nó chạy bằng UID 0.',
     fix: 'securityContext:\n  runAsNonRoot: true\n  runAsUser: 10001' },
-  imageTag: { t: 'Image không ghi rõ phiên bản (:latest)', why: 'Mỗi lần pod khởi động lại có thể kéo về một bản image khác, khó biết đang chạy gì và dễ bị thay image độc.',
+  imageTag: { t: 'Image không ghi rõ phiên bản (:latest)', why: 'Không ghi tag thì Kubernetes hiểu là :latest. Tag có thể bị trỏ sang image khác, nên mỗi lần pod khởi động lại có thể chạy một bản khác: khó biết đang chạy gì, khó rollback. Digest (@sha256:…) thì không đổi.',
     fix: 'image: registry/app:1.4.2\n# hoặc chặt hơn: registry/app@sha256:…' },
-  hostPort: { t: 'Mở cổng trực tiếp trên máy chủ (hostPort)', why: 'Container nhận traffic thẳng trên IP của node, đi vòng qua Service và NetworkPolicy.',
+  hostPort: { t: 'Mở cổng trực tiếp trên máy chủ (hostPort)', why: 'Container nhận traffic thẳng trên IP của node, không qua Service, và giới hạn số pod chạy được trên mỗi node. Baseline khuyên cấm hẳn hoặc chỉ cho một danh sách cổng biết trước.',
     fix: '# bỏ hostPort, expose qua Service:\nkind: Service\nspec:\n  type: ClusterIP   # hoặc LoadBalancer' },
-  limits: { t: 'Không giới hạn RAM', why: 'Một container rò rỉ bộ nhớ có thể dùng hết RAM của node, làm các pod khác trên cùng node bị kill theo.',
+  limits: { t: 'Không giới hạn RAM', why: 'Không có memory limit thì container không bị chặn trên: một container rò rỉ bộ nhớ có thể dùng hết RAM của node, khiến các pod khác trên cùng node bị OOM kill hoặc bị evict.',
     fix: 'resources:\n  requests:\n    memory: 128Mi\n  limits:\n    memory: 256Mi' },
-  netpol: { t: 'Không có tường lửa giữa các pod (NetworkPolicy)', why: 'Mặc định mọi pod trong cluster gọi được tới nhau. Nếu một pod bị chiếm, kẻ tấn công đi tiếp sang pod này được.',
-    fix: 'kind: NetworkPolicy\nspec:\n  podSelector: { matchLabels: { app: my-app } }\n  policyTypes: [Ingress]\n  ingress:\n  - from:\n    - podSelector: { matchLabels: { role: frontend } }' },
-  privEsc: { t: 'Không chặn leo thang quyền', why: 'Tiến trình trong container có thể tự nâng quyền (qua setuid, sudo…). Nên chặn khi không cần.', fix: 'securityContext:\n  allowPrivilegeEscalation: false' },
+  netpol: { t: 'Không có tường lửa giữa các pod (NetworkPolicy)', why: 'Pod chưa bị NetworkPolicy nào chọn thì nhận kết nối từ mọi nơi. Nếu một pod khác bị chiếm, kẻ tấn công đi tiếp sang pod này được. Lưu ý: NetworkPolicy chỉ có tác dụng khi plugin mạng (CNI) hỗ trợ.',
+    fix: '# chặn mặc định mọi traffic vào, rồi mở dần:\nkind: NetworkPolicy\nspec:\n  podSelector: {}\n  policyTypes: [Ingress]\n---\nkind: NetworkPolicy\nspec:\n  podSelector: { matchLabels: { app: my-app } }\n  policyTypes: [Ingress]\n  ingress:\n  - from:\n    - podSelector: { matchLabels: { role: frontend } }' },
+  privEsc: { t: 'Không chặn leo thang quyền', why: 'Mặc định (không đặt) là cho phép: tiến trình trong container có thể có nhiều quyền hơn tiến trình cha, ví dụ khi chạy file setuid như sudo. Restricted bắt buộc đặt false.', fix: 'securityContext:\n  allowPrivilegeEscalation: false' },
   rootfs: { t: 'Ổ đĩa của container ghi được', why: 'Kẻ tấn công có thể ghi mã độc hoặc sửa chương trình bên trong container. Ứng dụng nên chỉ ghi vào thư mục được cấp riêng.',
     fix: 'securityContext:\n  readOnlyRootFilesystem: true\n# cần ghi tạm thì gắn emptyDir vào /tmp' },
-  seccomp: { t: 'Chưa bật bộ lọc system call (seccomp)', why: 'seccomp chặn các lời gọi hệ thống hiếm dùng, thu hẹp đường tấn công vào kernel của máy chủ. Bật mặc định gần như không ảnh hưởng ứng dụng.',
-    fix: 'securityContext:\n  seccompProfile:\n    type: RuntimeDefault' },
+  seccomp: { t: 'Chưa bật bộ lọc system call (seccomp)', why: 'Không đặt seccompProfile thì container chạy Unconfined (không lọc gì), trừ khi kubelet bật seccompDefault. RuntimeDefault chặn các system call hiếm dùng, thu hẹp đường tấn công vào kernel; hầu hết ứng dụng chạy bình thường, nhưng nên thử trước. Baseline cấm Unconfined, Restricted bắt buộc RuntimeDefault hoặc Localhost.',
+    fix: 'spec:\n  securityContext:   # cấp pod: áp cho mọi container\n    seccompProfile:\n      type: RuntimeDefault' },
 };
 const SPECIFIC = new Set(['hostPath', 'capabilities', 'imageTag', 'hostPort', 'saToken']); // finding title carries the specifics
 
 
 /* ================================================================ entry points */
 const ENTRY_INFO = {
-  LoadBalancer: ['Load balancer', 'Có địa chỉ IP riêng, thường là IP công khai: ai biết địa chỉ đều truy cập được, kể cả từ Internet.'],
-  NodePort: ['Cổng trên mọi node (NodePort)', 'Truy cập được qua IP của bất kỳ node nào kèm số cổng. Lộ ra ngoài nếu node có IP công khai.'],
+  LoadBalancer: ['Load balancer', 'Cloud tạo một load balancer bên ngoài, thường có IP công khai: ai biết địa chỉ đều truy cập được, kể cả từ Internet. Mặc định cũng mở NodePort trên các node. Giới hạn nguồn bằng loadBalancerSourceRanges (nếu cloud hỗ trợ).'],
+  NodePort: ['Cổng trên mọi node (NodePort)', 'Mỗi node mở cùng một cổng (mặc định 30000-32767) dẫn vào Service, trên IP của node (tất cả IP hay chỉ IP chính tuỳ cấu hình kube-proxy). Lộ ra ngoài nếu node có IP công khai.'],
   Ingress: ['Tên miền (Ingress)', 'Website/API truy cập qua tên miền. Nên bật HTTPS (TLS) để mã hoá dữ liệu.'],
-  externalIPs: ['IP ngoài gán tay (externalIPs)', 'Service nhận traffic trên địa chỉ IP được gán thủ công.'],
+  externalIPs: ['IP ngoài gán tay (externalIPs)', 'Node nhận traffic cho Service trên các IP gán thủ công, Kubernetes không quản lý các IP này. Đã deprecated từ v1.36: nên chuyển sang load balancer hoặc Gateway API.'],
   hostPort: ['Cổng mở thẳng trên node (hostPort)', 'Container nhận traffic trực tiếp trên IP của node, không qua Service.'],
-  hostNetwork: ['Pod dùng mạng của node', 'Mọi cổng mà pod mở đều nằm thẳng trên IP của node.'],
+  hostNetwork: ['Pod dùng mạng của node', 'Mọi cổng mà pod mở đều nằm thẳng trên IP của node; NetworkPolicy thường không áp được.'],
 };
 
 
 /* ================================================================ RBAC */
-const DANGER = /cluster-admin|đọc Secret|leo quyền|exec/;
+const DANGER = /cluster-admin|đọc Secret|leo quyền|exec|nodes\/proxy/; // same set as SecurityService.dangerFlag
 const FLAG_INFO = {
   'cluster-admin': 'Toàn quyền trên cả cluster: làm được mọi thứ.',
-  wildcard: 'Được cấp quyền dạng * (mọi thao tác hoặc mọi loại tài nguyên), thường rộng hơn mức cần.',
-  'đọc Secret': 'Đọc được Secret, nơi lưu mật khẩu, token và chứng chỉ.',
-  'exec vào pod': 'Chạy được lệnh bên trong container của pod khác.',
-  'leo quyền': 'Tự cấp thêm quyền cho mình hoặc giả danh người khác (escalate / bind / impersonate).',
-  'tạo/sửa workload': 'Tạo/sửa được pod. Có thể chạy pod dùng ServiceAccount khác để mượn quyền của nó.',
-  'nodes/proxy': 'Gọi thẳng vào kubelet trên node, đi vòng qua kiểm soát của API server.',
+  wildcard: 'Được cấp quyền dạng * (mọi thao tác hoặc mọi loại tài nguyên), gồm cả các loại tài nguyên sẽ thêm vào sau này — thường rộng hơn mức cần.',
+  'đọc Secret': 'Đọc được Secret, nơi lưu mật khẩu, token và chứng chỉ (get, và cả list / watch vì chúng trả về nội dung Secret).',
+  'exec vào pod': 'Chạy được lệnh bên trong container của pod khác (pods/exec, pods/attach).',
+  'leo quyền': 'Tự cấp thêm quyền cho mình hoặc giả danh người khác (escalate / bind trên role, impersonate, tạo/sửa RoleBinding).',
+  'tạo/sửa workload': 'Tạo/sửa được pod (hoặc Deployment, Job…). Pod có thể mount Secret, ConfigMap của namespace và chạy bằng bất kỳ ServiceAccount nào trong đó để mượn quyền của nó.',
+  'nodes/proxy': 'Gọi thẳng vào kubelet API: chạy lệnh trong mọi pod trên node, không qua audit log và admission control. Chỉ quyền get cũng đủ.',
 };
 const KIND_VI = { User: 'Người dùng', ServiceAccount: 'Ứng dụng (ServiceAccount)', Group: 'Nhóm' };
 const VERB_VI = { get: 'xem', list: 'liệt kê', watch: 'theo dõi', create: 'tạo', update: 'sửa', patch: 'sửa', delete: 'xoá', deletecollection: 'xoá hàng loạt',
   '*': 'mọi thao tác', escalate: 'nâng quyền', bind: 'gán role', impersonate: 'giả danh', proxy: 'proxy', use: 'sử dụng', approve: 'duyệt', sign: 'ký' };
 const CAN_PRESETS = {
-  secrets: ['đọc Secret (mật khẩu, token)', 'get', 'secrets', ''],
+  secrets: ['đọc Secret (mật khẩu, token)', 'get,list,watch', 'secrets', ''], // list/watch also return the values
   exec: ['chạy lệnh trong pod (exec)', 'create', 'pods/exec', ''],
   delpods: ['xoá pod', 'delete', 'pods', ''],
   deploy: ['tạo / sửa Deployment', 'update', 'deployments', 'apps'],
-  rbac: ['tự cấp quyền (tạo RoleBinding)', 'create', 'rolebindings', 'rbac.authorization.k8s.io'],
+  rbac: ['gán quyền (tạo RoleBinding)', 'create', 'rolebindings', 'rbac.authorization.k8s.io'],
   nodes: ['xoá node', 'delete', 'nodes', ''],
   custom: ['tuỳ chỉnh…'],
 };
@@ -167,8 +176,10 @@ async function runCan() {
   if (secv.canPreset === 'custom') { secv.canVerb = $('canVerb').value.trim(); secv.canRes = $('canRes').value.trim(); secv.canGroup = $('canGroup').value.trim(); }
   const [label, verb, resource, grp] = secv.canPreset === 'custom' ? [`${secv.canVerb} ${secv.canRes}`, secv.canVerb, secv.canRes, secv.canGroup] : CAN_PRESETS[secv.canPreset];
   if (!verb || !resource) return;
-  const r = await fetch('/api/security/rbac/can?' + new URLSearchParams({ verb, resource, group: grp || '', namespace: currentNs() }));
-  const list = await r.json().catch(() => []);
+  // several verbs (comma separated) = anyone who has at least one of them
+  const lists = await Promise.all(verb.split(',').map(v => v.trim()).filter(Boolean).map(v =>
+    fetch('/api/security/rbac/can?' + new URLSearchParams({ verb: v, resource, group: grp || '', namespace: currentNs() })).then(r => r.json()).catch(() => [])));
+  const list = lists.flat();
   secv.canFilter = { label, keys: new Set(list.map(a => a.kind + '/' + (a.namespace || '') + '/' + a.name)) };
   secv.sev = 'all';
   renderSecurity();
@@ -231,11 +242,10 @@ function secAppNav(nq, mini) {
     const [, label, c, svg] = SX_TABS.find(x => x[0] === tab), all = items[0];
     const here = secv.open && secv.tab === tab;
     bad = bad || !!all.bad;
-    const subs = here && !mini ? items.slice(1).filter(it => !nq || it.label.toLowerCase().includes(nq)) : [];
-    if (nq && !label.toLowerCase().includes(nq) && !subs.length) return;
-    out.push(navItem(`data-appv="security" data-stab="${tab}" data-ssub="*"`, { on: here && secv.subs[tab] === '*', c, svg, label, n: all.loading ? '' : all.n, bad: all.bad }));
-    subs.forEach(it => out.push(navItem(`data-appv="security" data-stab="${tab}" data-ssub="${esc(it.key)}"`,
-      { on: secv.subs[tab] === it.key, c: it.c, svg: it.svg, label: it.label, n: it.n, bad: it.bad, sub: true, empty: it.empty || it.n === 0 })));
+    // the menu only picks the area; its items (checks, entry kinds, subject groups) are chips inside the page (renderFacets)
+    if (nq && !label.toLowerCase().includes(nq) && !items.slice(1).some(it => it.label.toLowerCase().includes(nq))) return;
+    out.push(navItem(`data-appv="security" data-stab="${tab}" data-ssub="${here ? esc(secv.subs[tab]) : '*'}"`,
+      { on: here, c, svg, label, n: all.loading ? '' : all.n, bad: all.bad }));
   });
   return { items: out, cur: secv.open, bad };
 }
@@ -371,8 +381,9 @@ function renderSecurity() {
   const tab = secv.tab, sub = secv.subs[tab];
   $('sxTitle').innerHTML = `<span class="k" style="--c:${it.c}">${it.svg}</span><b>${esc(it.label)}</b>${sub !== '*' ? `<span class="grp">${esc(tabLabel(tab))}</span>` : ''}`;
   $('sxInfo').innerHTML = secv.data[tab] ? infoHtml(tab, sub, it) : '';
+  renderFacets(tab, sec[1]);
   renderSub(tab);
-  if (!secv.data[tab]) { $('secBody').innerHTML = `<div class="tl-empty"><span class="spinner"></span></div>`; $('sxSev').innerHTML = ''; $('sxCount').textContent = ''; $('sxExpAll').style.display = 'none'; return; }
+  if (!secv.data[tab]) { $('secBody').innerHTML = `<div class="tl-empty"><span class="spinner"></span></div>`; $('sxSev').innerHTML = ''; $('sxDesc').textContent = ''; $('sxCount').textContent = ''; $('sxExpAll').style.display = 'none'; return; }
   const v = viewOf(tab, sub, secv.q.toLowerCase());
   const lvOf = v.lvOf || (r => [r._lv]);
   const cnt = {}; Object.keys(LV[tab]).forEach(l => cnt[l] = v.rows.filter(r => lvOf(r).includes(l)).length);
@@ -380,6 +391,7 @@ function renderSecurity() {
   const rows = secv.sev === 'all' ? v.rows : v.rows.filter(r => lvOf(r).includes(secv.sev));
   $('sxSev').innerHTML = Object.entries(LV[tab]).map(([l, t]) => `<button data-sev="${l}" class="${secv.sev === l ? 'on' : ''}" aria-pressed="${secv.sev === l}" ${cnt[l] ? '' : 'disabled'}>
     <span class="dot" style="background:${lvColor(tab, l)}"></span>${t}<span class="hn">${cnt[l]}</span></button>`).join('');
+  $('sxDesc').innerHTML = descOf(tab, sub, it);
   $('sxCount').innerHTML = rows.length === v.rows.length ? `${rows.length} mục` : `<b>${rows.length}</b> / ${v.rows.length} mục`;
   $('secBody').innerHTML = rows.length ? table(tab + '|' + (sub === '*' ? '*' : 'one'), v.cols, rows, { h: r => lvH(r._lv), ...v.opt })
     : `<div class="tl-empty sx-none">${SEC_ICON}<b>${v.rows.length ? 'Không có mục nào khớp bộ lọc' : tab === 'rbac' && secv.canFilter ? 'Không ai có quyền này' : 'Không có vấn đề nào'}</b>
@@ -387,6 +399,37 @@ function renderSecurity() {
   const ex = secv.expandable.length > 0;
   $('sxExpAll').style.display = ex ? '' : 'none';
   if (ex) $('sxExpAll').textContent = secv.expandable.every(k => secv.exp.has(k)) ? 'Thu gọn tất cả' : 'Mở tất cả';
+}
+
+/* chips under the bar: the items of the area (checks / entry kinds / subject groups), by severity on the apps tab.
+ * A chip filters the table to that item; clicking the active chip goes back to "all". */
+const FACET_ROWS = { workloads: [['high', 'Nghiêm trọng'], ['medium', 'Nên sửa'], ['low', 'Khuyến nghị']] };
+const FACET_HEAD = { workloads: 'Vấn đề phát hiện', entry: 'Cách truy cập', rbac: 'Loại tài khoản' };
+/* panel above the table: the items of the area (checks by severity / entry kinds / subject groups).
+ * A chip filters the table to that item; clicking the active chip goes back to "all". */
+function renderFacets(tab, items) {
+  const box = $('sxFacets'), sub = secv.subs[tab], list = items.slice(1);
+  if (!list.length || !secv.data[tab]) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const chip = it => { const on = sub === it.key, empty = it.empty || it.n === 0;
+    return `<button class="sx-chip ${on ? 'on' : ''}" data-stab="${tab}" data-ssub="${on ? '*' : esc(it.key)}" aria-pressed="${on}" ${empty && !on ? 'disabled' : ''}
+      style="--c:${it.c}" title="${on ? 'Bỏ lọc' : 'Chỉ xem'}: ${esc(it.label)}"><span class="ic">${it.svg}</span><span class="l">${esc(it.label)}</span><span class="hn">${it.n}</span></button>`; };
+  const rows = FACET_ROWS[tab]
+    ? FACET_ROWS[tab].map(([lv, t]) => [t, lv, list.filter(it => it.sev === lv)]).filter(r => r[2].length)
+    : [[null, null, list]];
+  box.innerHTML = `<div class="sx-ph"><b>${FACET_HEAD[tab]}</b><span class="n">${list.filter(it => !it.empty && it.n !== 0).length}</span>
+      <span class="hint">Bấm để lọc bảng</span><div class="spacer"></div>
+      ${sub !== '*' ? `<button class="linkbtn" data-stab="${tab}" data-ssub="*">Bỏ lọc · xem tất cả</button>` : ''}</div>
+    <div class="sx-fgrid">${rows.map(([t, lv, xs]) => `${t ? `<span class="fl" style="--c:${lvColor(tab, lv)}"><i></i>${esc(t)}</span>` : ''}<div class="sx-frow ${t ? '' : 'full'}">${xs.map(chip).join('')}</div>`).join('')}</div>`;
+}
+
+/* one line under the title: what the table shows */
+function descOf(tab, sub, it) {
+  if (tab === 'workloads') return sub === '*' ? 'Các ứng dụng có cấu hình chưa an toàn. Bấm một dòng để xem từng vấn đề, chọn một vấn đề bên dưới để xem <b>vì sao</b> và <b>cách sửa</b> (ⓘ).'
+    : esc(CHECKS[sub]?.why || it.label);
+  if (tab === 'entry') return sub === '*' ? 'Mọi con đường để traffic <b>từ ngoài cluster</b> đi vào ứng dụng. Kiểm tra từng mục có thật sự cần mở và đã giới hạn nguồn truy cập chưa.'
+    : esc((ENTRY_INFO[sub] || [sub, ''])[1]);
+  return 'Ai (người dùng, ứng dụng, nhóm) <b>được làm gì</b> trong cluster. Bấm một dòng để xem vai trò và quy tắc, hoặc hỏi nhanh <b>"ai có thể…?"</b>.';
 }
 
 /* strip under the bar: the "who can…?" question on the RBAC tab */
@@ -398,7 +441,7 @@ function renderSub(tab) {
   if (box.dataset.k === `${secv.canPreset}|${!!cf}|${cf?.keys.size}|${currentNs()}|${isAll()}` && !box.hidden) return;
   box.dataset.k = `${secv.canPreset}|${!!cf}|${cf?.keys.size}|${currentNs()}|${isAll()}`;
   box.hidden = false;
-  box.innerHTML = `<div class="sx-can"><span class="fl">Ai có thể</span>
+  box.innerHTML = `<div class="sx-ph"><b>Hỏi nhanh</b><span class="hint">Tìm ai có một quyền cụ thể</span></div><div class="sx-can"><span class="fl">Ai có thể</span>
     <select id="canPreset" aria-label="Câu hỏi">${Object.entries(CAN_PRESETS).map(([k, p]) => `<option value="${k}" ${k === secv.canPreset ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>
     ${custom ? `<input id="canVerb" value="${esc(secv.canVerb || 'get')}" aria-label="verb" placeholder="verb" class="w-s">
       <input id="canRes" value="${esc(secv.canRes || 'secrets')}" aria-label="resource" placeholder="resource">

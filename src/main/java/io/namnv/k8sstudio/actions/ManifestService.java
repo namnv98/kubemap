@@ -99,6 +99,49 @@ public class ManifestService {
     }
 
     /**
+     * The object as a starting point for a new one ("Nhân bản"): clean, no status, named "<name>-copy", without what
+     * belongs to the original only: owner references, a Service's cluster IPs, a PVC's bound volume, a Job's generated
+     * selector and labels. A Secret is refused: its values are masked, a copy would store the mask.
+     */
+    @SuppressWarnings("unchecked")
+    public Manifest cloneOf(String kind, String ns, String name) {
+        HasMetadata live = fetch(kind, ns, name);
+        if (live instanceof Secret) throw new ActionService.ActionException(400, "Không nhân bản Secret: giá trị bị che nên bản sao sẽ sai. Tạo Secret mới từ mẫu.");
+        Map<String, Object> tree = ser.convertValue(live, Map.class);
+        tree.remove("status");
+        Map<String, Object> meta = (Map<String, Object>) tree.get("metadata");
+        for (String k : List.of("uid", "resourceVersion", "creationTimestamp", "generation", "selfLink", "managedFields", "ownerReferences", "deletionTimestamp", "deletionGracePeriodSeconds", "finalizers"))
+            meta.remove(k);
+        meta.put("name", name + "-copy");
+        if (meta.get("annotations") instanceof Map<?, ?> ann) {
+            ann.keySet().removeIf(k -> String.valueOf(k).equals(LAST_APPLIED) || String.valueOf(k).startsWith("deployment.kubernetes.io/")
+                    || String.valueOf(k).startsWith("pv.kubernetes.io/") || String.valueOf(k).startsWith("volume.kubernetes.io/"));
+            if (ann.isEmpty()) meta.remove("annotations");
+        }
+        Map<String, Object> spec = tree.get("spec") instanceof Map<?, ?> m ? (Map<String, Object>) m : null;
+        if (spec != null) switch (kind) {
+            case "Service" -> { spec.remove("clusterIP"); spec.remove("clusterIPs"); spec.remove("healthCheckNodePort"); }
+            case "PersistentVolumeClaim" -> spec.remove("volumeName");
+            case "PersistentVolume" -> spec.remove("claimRef");
+            case "Job" -> {
+                spec.remove("selector");
+                if (spec.get("template") instanceof Map<?, ?> t && t.get("metadata") instanceof Map<?, ?> tm && tm.get("labels") instanceof Map<?, ?> l)
+                    l.keySet().removeIf(k -> List.of("controller-uid", "job-name", "batch.kubernetes.io/controller-uid", "batch.kubernetes.io/job-name").contains(String.valueOf(k)));
+            }
+            case "Pod" -> spec.remove("nodeName");
+            default -> { }
+        }
+        if (meta.get("labels") instanceof Map<?, ?> l)
+            l.keySet().removeIf(k -> List.of("controller-uid", "job-name", "batch.kubernetes.io/controller-uid", "batch.kubernetes.io/job-name", "pod-template-hash").contains(String.valueOf(k)));
+        try {
+            return new Manifest(live.getKind(), live.getApiVersion(), live.getMetadata().getNamespace(), name + "-copy", null,
+                    YAML.writeValueAsString(tree), false, null);
+        } catch (JsonProcessingException e) {
+            throw new ActionService.ActionException(500, e.getMessage());
+        }
+    }
+
+    /**
      * Validates (dryRun) or saves an edited manifest. Returns the new resourceVersion.
      * mode "apply" (default): server-side apply as field manager "k8s-studio" — fields owned by other managers
      *   (HPA, controllers, Argo CD…) are not trampled; changing one of them is a conflict unless force=true.

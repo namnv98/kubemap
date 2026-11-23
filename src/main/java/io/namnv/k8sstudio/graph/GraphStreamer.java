@@ -54,6 +54,7 @@ public class GraphStreamer {
         cache.addListener(() -> subscribers.values().forEach(s -> s.pending = true));
         exec.scheduleWithFixedDelay(this::flush, DEBOUNCE_MS, DEBOUNCE_MS, TimeUnit.MILLISECONDS);
         exec.scheduleWithFixedDelay(this::heartbeat, HEARTBEAT_MS, HEARTBEAT_MS, TimeUnit.MILLISECONDS);
+        exec.scheduleWithFixedDelay(() -> { try { cache.pruneRecovered(); } catch (RuntimeException ignored) { } }, 5, 5, TimeUnit.SECONDS);
     }
 
     public SseEmitter subscribe(String namespace) {

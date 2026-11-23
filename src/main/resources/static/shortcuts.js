@@ -108,7 +108,7 @@ document.addEventListener('keydown', e => {
   if (inGrid && e.key === ']') { e.preventDefault(); gridPage(1); return; }
   if (inGrid && e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); gridOpen(); return; }
   // object keys: the grid cursor in the grid, else the selected object
-  const target = inGrid ? gv.rows[gv.cursor] : state.graph?.nodes.find(n => n.id === state.selected);
+  const target = inGrid ? gv.rows[gv.cursor] : selNode();
   if (!target) return;
   const tabKeys = { d: 'describe', y: 'yaml', v: 'events' };
   if (tabKeys[e.key]) { e.preventDefault(); state.tab = tabKeys[e.key]; store.set('tab', state.tab); showDetailRaw(target); if (inGrid) renderGrid(); return; }

@@ -14,6 +14,7 @@ import io.fabric8.kubernetes.api.model.networking.v1.*;
 import io.fabric8.kubernetes.api.model.policy.v1.PodDisruptionBudget;
 import io.fabric8.kubernetes.api.model.rbac.*;
 import io.fabric8.kubernetes.api.model.storage.StorageClass;
+import io.fabric8.kubernetes.client.informers.SharedIndexInformer;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -90,6 +91,191 @@ public class GraphService {
         markUnused(g);
 
         return g.build(cache.context(), cache.warnings(), metrics.available());
+    }
+
+    // ================================================================== table completeness
+
+    /** Kinds the diagram keeps only when relevant (old ReplicaSets, kube-root-ca.crt, SA tokens, unused classes, healthy
+     *  APIServices, system ClusterRoles…) but the table lists in full, like kubectl. Namespace and EndpointSlice are
+     *  table-only. Cluster-scoped kinds only in the all-namespaces view. */
+    private static final List<String> TABLE_ALL_NAMESPACED = List.of("ReplicaSet", "ConfigMap", "Secret", "ServiceAccount",
+            "Role", "RoleBinding", "Lease", "EndpointSlice");
+    private static final List<String> TABLE_ALL_CLUSTER = List.of("Namespace", "StorageClass", "IngressClass", "PriorityClass",
+            "RuntimeClass", "ClusterRole", "ClusterRoleBinding", "APIService", "CSIDriver", "CSINode", "VolumeAttachment",
+            "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration", "ValidatingAdmissionPolicy",
+            "ValidatingAdmissionPolicyBinding", "CertificateSigningRequest");
+
+    /** Objects of {@link #TABLE_ALL_NAMESPACED} / {@link #TABLE_ALL_CLUSTER} that are not in the graph g (table only). */
+    public List<Graph.Node> tableExtras(Graph g, String namespace) {
+        boolean all = namespace == null || namespace.isBlank() || "*".equals(namespace);
+        String ns = all ? null : namespace;
+        Set<String> have = new HashSet<>();
+        g.nodes().forEach(n -> { if (!n.missing()) have.add(n.id()); });
+        List<Graph.Node> out = new ArrayList<>();
+        for (String kind : TABLE_ALL_NAMESPACED) {
+            var inf = "EndpointSlice".equals(kind) ? cache.endpointSlices : cache.builtin(kind);
+            addExtras(out, have, kind, inf, ns);
+            if ("Lease".equals(kind) && cache.nodeLeases != null && (ns == null || "kube-node-lease".equals(ns)))
+                addExtras(out, have, kind, cache.nodeLeases, null);
+        }
+        if (all) for (String kind : TABLE_ALL_CLUSTER) addExtras(out, have, kind, cache.builtin(kind), null);
+        if (all) addExtras(out, have, "CustomResourceDefinition", cache.crds, null);
+        for (ClusterCache.ExtraType x : cache.extraTypes())
+            if (x.namespaced() || all) addExtras(out, have, x.kind(), x.informer(), x.namespaced() ? ns : null);
+        return out;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void addExtras(List<Graph.Node> out, Set<String> have, String kind, SharedIndexInformer inf, String ns) {
+        if (inf == null) return;
+        for (HasMetadata o : (List<HasMetadata>) ClusterCache.list(inf, ns)) {
+            var m = o.getMetadata();
+            String id = Builder.id(kind, m.getNamespace(), m.getName());
+            if (!have.add(id)) continue;
+            Map<String, String> info = new LinkedHashMap<>();
+            String status = extraInfo(kind, o, info);
+            out.add(new Graph.Node(id, kind, null, m.getName(), m.getNamespace(), status, "ok", null, false, info,
+                    m.getLabels() == null ? Map.of() : new TreeMap<>(m.getLabels()), m.getCreationTimestamp()));
+        }
+    }
+
+    /** a few useful columns per kind; returns the status text */
+    private static String extraInfo(String kind, HasMetadata o, Map<String, String> info) {
+        try {
+            switch (o) {
+                case Namespace n -> { String ph = n.getStatus() == null ? "" : n.getStatus().getPhase(); return ph; }
+                case ReplicaSet rs -> {
+                    int d = nz(rs.getSpec().getReplicas());
+                    info.put("images", images(rs.getSpec().getTemplate()));
+                    return d == 0 ? "0/0 · bản cũ" : d + "";
+                }
+                case ConfigMap cm -> {
+                    int n = (cm.getData() == null ? 0 : cm.getData().size()) + (cm.getBinaryData() == null ? 0 : cm.getBinaryData().size());
+                    info.put("keys", String.valueOf(n)); return n + " khóa";
+                }
+                case Secret sc -> {
+                    info.put("type", String.valueOf(sc.getType()));
+                    info.put("keys", String.valueOf(sc.getData() == null ? 0 : sc.getData().size()));
+                    return String.valueOf(sc.getType());
+                }
+                case io.fabric8.kubernetes.api.model.storage.StorageClass sc -> {
+                    info.put("provisioner", sc.getProvisioner());
+                    info.put("reclaimPolicy", String.valueOf(sc.getReclaimPolicy()));
+                    info.put("bindingMode", String.valueOf(sc.getVolumeBindingMode()));
+                    var a = sc.getMetadata().getAnnotations();
+                    boolean def = a != null && "true".equals(a.get("storageclass.kubernetes.io/is-default-class"));
+                    if (def) info.put("default", "true");
+                    return def ? "mặc định" : "";
+                }
+                case io.fabric8.kubernetes.api.model.networking.v1.IngressClass ic -> {
+                    info.put("controller", ic.getSpec() == null ? "" : String.valueOf(ic.getSpec().getController()));
+                    var a = ic.getMetadata().getAnnotations();
+                    return a != null && "true".equals(a.get("ingressclass.kubernetes.io/is-default-class")) ? "mặc định" : "";
+                }
+                case io.fabric8.kubernetes.api.model.coordination.v1.Lease l -> {
+                    String h = l.getSpec() == null ? null : l.getSpec().getHolderIdentity();
+                    if (h != null) info.put("holder", h);
+                    return h == null ? "" : h;
+                }
+                case io.fabric8.kubernetes.api.model.discovery.v1.EndpointSlice es -> {
+                    int ready = 0, total = 0;
+                    for (var e : nz(es.getEndpoints())) { total++; if (e.getConditions() == null || !Boolean.FALSE.equals(e.getConditions().getReady())) ready++; }
+                    String svc = es.getMetadata().getLabels() == null ? null : es.getMetadata().getLabels().get("kubernetes.io/service-name");
+                    if (svc != null) info.put("service", svc);
+                    info.put("endpoints", ready + "/" + total);
+                    info.put("addressType", String.valueOf(es.getAddressType()));
+                    return ready + "/" + total;
+                }
+                case io.fabric8.kubernetes.api.model.apiextensions.v1.CustomResourceDefinition crd -> {
+                    var sp = crd.getSpec();
+                    info.put("group", sp.getGroup());
+                    info.put("kind", sp.getNames().getKind());
+                    info.put("versions", sp.getVersions().stream().filter(v -> Boolean.TRUE.equals(v.getServed()))
+                            .map(v -> v.getName()).collect(java.util.stream.Collectors.joining(", ")));
+                    info.put("scope", sp.getScope());
+                    boolean est = crd.getStatus() != null && nz(crd.getStatus().getConditions()).stream()
+                            .anyMatch(c -> "Established".equals(c.getType()) && "True".equals(c.getStatus()));
+                    return est ? "Established" : "chưa sẵn sàng";
+                }
+                case GenericKubernetesResource gr -> { return genericInfo(kind, gr, info); }
+                default -> { return ""; }
+            }
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** columns for the generic built-in kinds (ClusterCache.EXTRA_SPECS); returns the status text */
+    @SuppressWarnings("unchecked")
+    private static String genericInfo(String kind, GenericKubernetesResource o, Map<String, String> info) {
+        Map<String, Object> p = o.getAdditionalProperties();
+        Map<String, Object> spec = p.get("spec") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+        java.util.function.Function<Object, String> str = v -> v == null ? "" : String.valueOf(v);
+        switch (kind) {
+            case "Endpoints" -> {
+                int ready = 0, notReady = 0;
+                if (p.get("subsets") instanceof List<?> subs) for (Object x : subs) if (x instanceof Map<?, ?> sub) {
+                    if (sub.get("addresses") instanceof List<?> a) ready += a.size();
+                    if (sub.get("notReadyAddresses") instanceof List<?> a) notReady += a.size();
+                }
+                info.put("endpoints", ready + "/" + (ready + notReady));
+                return ready + "/" + (ready + notReady);
+            }
+            case "ControllerRevision" -> {
+                info.put("revision", str.apply(p.get("revision")));
+                var owner = nz(o.getMetadata().getOwnerReferences()).stream().findFirst();
+                owner.ifPresent(r -> info.put("owner", r.getKind() + "/" + r.getName()));
+                return "revision " + str.apply(p.get("revision"));
+            }
+            case "IPAddress" -> {
+                if (spec.get("parentRef") instanceof Map<?, ?> r) {
+                    String ref = str.apply(r.get("resource")) + " " + (r.get("namespace") == null ? "" : r.get("namespace") + "/") + str.apply(r.get("name"));
+                    info.put("parent", ref.trim());
+                    return ref.trim();
+                }
+                return "";
+            }
+            case "ServiceCIDR" -> {
+                String c = spec.get("cidrs") instanceof List<?> l ? String.join(", ", l.stream().map(String::valueOf).toList()) : "";
+                info.put("cidrs", c);
+                return c;
+            }
+            case "FlowSchema" -> {
+                String pl = spec.get("priorityLevelConfiguration") instanceof Map<?, ?> r ? str.apply(r.get("name")) : "";
+                info.put("priorityLevel", pl);
+                info.put("precedence", str.apply(spec.get("matchingPrecedence")));
+                return pl;
+            }
+            case "PriorityLevelConfiguration" -> {
+                info.put("type", str.apply(spec.get("type")));
+                if (spec.get("limited") instanceof Map<?, ?> l) info.put("shares", str.apply(l.get("nominalConcurrencyShares")));
+                return str.apply(spec.get("type"));
+            }
+            case "ClusterTrustBundle" -> {
+                info.put("signer", str.apply(spec.get("signerName")));
+                String pem = str.apply(spec.get("trustBundle"));
+                int certs = pem.split("BEGIN CERTIFICATE", -1).length - 1;
+                info.put("certs", String.valueOf(certs));
+                return certs + " chứng chỉ";
+            }
+            case "CSIStorageCapacity" -> {
+                info.put("storageClass", str.apply(p.get("storageClassName")));
+                info.put("capacity", str.apply(p.get("capacity")));
+                return str.apply(p.get("capacity"));
+            }
+            case "DeviceClass", "ResourceSlice" -> {
+                if (spec.get("driver") != null) info.put("driver", str.apply(spec.get("driver")));
+                if (spec.get("nodeName") != null) info.put("node", str.apply(spec.get("nodeName")));
+                return str.apply(spec.get("driver"));
+            }
+            default -> {
+                // conditions → the Ready/Approved/… one, if any
+                if (p.get("status") instanceof Map<?, ?> st && st.get("conditions") instanceof List<?> cs)
+                    for (Object c : cs) if (c instanceof Map<?, ?> cm && "True".equals(String.valueOf(cm.get("status"))))
+                        return str.apply(cm.get("type"));
+                return "";
+            }
+        }
     }
 
     // ================================================================== workloads

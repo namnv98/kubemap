@@ -58,8 +58,8 @@ const tlAgo = ms => {
   const s = Math.max(0, Math.round((tl.now - ms) / 1000));
   return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' + (s % 60 && s < 600 ? (s % 60) + 's' : '') : Math.floor(s / 3600) + 'h' + (Math.floor(s / 60) % 60 ? (Math.floor(s / 60) % 60) + 'm' : '');
 };
-const tlClock = ms => new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-const tlNum = n => n.toLocaleString('vi-VN');
+const tlClock = ms => new Date(ms).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+const tlNum = n => n.toLocaleString(LOCALE);
 const tlShort = n => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : String(n);
 /* still happening: last seen within two minutes */
 const tlLive = e => tl.now - e.last < 120000 && (e.count > 1 || e.type === 'Warning');
@@ -101,15 +101,15 @@ function tlReasons(evs, max = 3) {
  * missing, late or expired): data/connection problems, unhealthy pods grouped by their app, workloads short of replicas */
 const POD_STATE = {
   Terminating: ['đang bị xoá', 'Thường do vừa scale xuống hoặc cập nhật phiên bản. Kéo dài quá vài phút: node phản hồi chậm hoặc pod bị kẹt finalizer.'],
-  Pending: ['chưa chạy được (Pending)', 'Chưa được xếp lên node: thường do cluster thiếu CPU/RAM hoặc không có node phù hợp.'],
+  Pending: ['chưa chạy được (Pending)', 'Chưa được xếp lên node: thường do cluster thiếu CPU/RAM so với requests, node bị taint, nodeSelector/affinity không khớp hoặc PVC chưa sẵn sàng.'],
   ContainerCreating: ['đang khởi tạo', 'Đang tải image hoặc gắn volume; kéo dài lâu: image lớn, registry chậm hoặc volume lỗi.'],
-  CrashLoopBackOff: ['khởi động lại liên tục', 'Ứng dụng bị dừng ngay sau khi chạy — xem log lần chạy trước.'],
-  ImagePullBackOff: ['không tải được image', 'Sai tên/tag image, hoặc thiếu quyền truy cập registry.'],
+  CrashLoopBackOff: ['khởi động lại liên tục', 'Container khởi động rồi dừng/crash lặp lại; kubelet chờ lâu dần (10s, 20s, 40s… tối đa 5 phút) trước khi chạy lại — xem log lần chạy trước (--previous).'],
+  ImagePullBackOff: ['không tải được image', 'Sai tên/tag image, hoặc registry private mà thiếu imagePullSecrets; Kubernetes thử lại với độ trễ tăng dần (tối đa 5 phút).'],
   ErrImagePull: ['không tải được image', 'Sai tên/tag image, hoặc thiếu quyền truy cập registry.'],
-  CreateContainerConfigError: ['thiếu cấu hình', 'Thiếu ConfigMap/Secret mà container cần.'],
+  CreateContainerConfigError: ['thiếu cấu hình', 'Thiếu ConfigMap/Secret (hoặc key trong đó) mà container tham chiếu và không đánh dấu optional.'],
   OOMKilled: ['hết bộ nhớ', 'Container dùng quá giới hạn RAM nên bị kill — tăng memory limit hoặc sửa rò rỉ bộ nhớ.'],
   Error: ['bị lỗi', 'Container thoát với mã lỗi — xem log.'],
-  Evicted: ['bị đẩy khỏi node', 'Node thiếu tài nguyên (đĩa / RAM) nên đuổi pod.'],
+  Evicted: ['bị đẩy khỏi node', 'Node thiếu tài nguyên (RAM / đĩa / PID) nên kubelet đuổi pod, pod chuyển sang Failed.'],
   Unknown: ['mất liên lạc', 'Không nhận được trạng thái từ node — node có thể đang gặp sự cố.'],
 };
 const podStateOf = n => POD_STATE[n.status] ? n.status : n.health === 'error' ? 'Error' : n.health === 'warn' && n.status !== 'Running' ? (n.status || 'Unknown') : null;
@@ -166,16 +166,16 @@ const REASON_VI = {
   FailedScheduling: 'Kubernetes không tìm được node để đặt pod. Thường do cluster thiếu CPU/RAM so với "requests" của pod, node bị taint, hoặc ràng buộc nodeSelector/affinity không khớp.',
   BackOff: 'Container dừng hoặc không tải được image nên Kubernetes chờ lâu dần rồi thử lại.',
   Failed: 'Một bước khởi chạy container thất bại (thường là tải image: sai tên/tag hoặc thiếu quyền registry).',
-  Unhealthy: 'Liveness/readiness probe báo lỗi: ứng dụng chạy nhưng không trả lời kiểm tra sức khoẻ.',
+  Unhealthy: 'Probe kiểm tra sức khoẻ báo lỗi. Readiness lỗi: pod bị loại khỏi Service; liveness/startup lỗi: kubelet khởi động lại container.',
   FailedMount: 'Không gắn được volume (thiếu ConfigMap/Secret, PVC chưa sẵn sàng, hoặc lỗi lưu trữ).',
   FailedAttachVolume: 'Không gắn được ổ đĩa vào node.',
   ProvisioningFailed: 'Không tạo được ổ đĩa cho PVC (StorageClass sai hoặc nhà cung cấp lưu trữ lỗi).',
   FailedCreate: 'Controller không tạo được pod (vượt ResourceQuota, sai cấu hình, thiếu quyền…).',
   FailedGetResourceMetric: 'HPA không đọc được số liệu CPU/RAM (metrics-server chưa sẵn sàng hoặc pod chưa có requests).',
   FailedComputeMetricsReplicas: 'HPA không tính được số replica vì thiếu số liệu.',
-  Evicted: 'Pod bị đẩy khỏi node vì node thiếu tài nguyên (RAM, đĩa).',
-  OOMKilling: 'Container dùng quá giới hạn RAM nên bị kill.',
-  NodeNotReady: 'Node mất liên lạc hoặc không sẵn sàng; pod trên đó có thể bị dời đi.',
+  Evicted: 'Pod bị kubelet đẩy khỏi node vì node thiếu tài nguyên (RAM, đĩa, PID).',
+  OOMKilling: 'Kernel kill tiến trình vì hết bộ nhớ (container vượt memory limit, hoặc node hết RAM).',
+  NodeNotReady: 'Node mất liên lạc hoặc không sẵn sàng; pod trên đó bị dời đi sau ~5 phút (toleration mặc định 300s).',
   FailedKillPod: 'Không dừng được pod (node chậm hoặc runtime lỗi).',
 };
 /* raw scheduler / kubelet messages → what they mean here and what to do */

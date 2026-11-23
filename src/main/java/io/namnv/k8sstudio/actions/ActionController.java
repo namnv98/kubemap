@@ -15,12 +15,44 @@ public class ActionController {
     private final ManifestService manifests;
     private final RolloutService rollouts;
     private final AuditLog audit;
+    private final CreateService creates;
+    private final PortScanService ports;
 
-    public ActionController(ActionService actions, ManifestService manifests, RolloutService rollouts, AuditLog audit) {
+    public ActionController(ActionService actions, ManifestService manifests, RolloutService rollouts, AuditLog audit, CreateService creates,
+                            PortScanService ports) {
+        this.creates = creates;
+        this.ports = ports;
         this.actions = actions;
         this.manifests = manifests;
         this.rollouts = rollouts;
         this.audit = audit;
+    }
+
+    /** ports the pod really listens on (reads /proc/net/* inside a running container: an exec, so it is guarded like one) */
+    @PostMapping("/ports")
+    public PortScanService.Scan listening(@RequestBody Target t, @RequestParam(defaultValue = "false") boolean debug) {
+        return debug ? ports.scanWithDebug(t.namespace(), t.name()) : ports.scan(t.namespace(), t.name());
+    }
+
+    public record CreateRequest(String yaml, String namespace, String mode) {}
+
+    /** create (mode "create") or server-side apply (mode "apply") every object of a multi-document YAML; one result each */
+    @PostMapping("/create")
+    public List<CreateService.Result> create(@RequestBody CreateRequest r, @RequestParam(defaultValue = "false") boolean dryRun) {
+        return creates.apply(r.yaml() == null ? "" : r.yaml(), r.namespace(), r.mode(), dryRun);
+    }
+
+    /** an existing object as the YAML of a new one ("Nhân bản") */
+    @GetMapping("/clone")
+    public ManifestService.Manifest cloneOf(@RequestParam String kind, @RequestParam(required = false) String namespace, @RequestParam String name) {
+        return manifests.cloneOf(kind, namespace, name);
+    }
+
+    /** a YAML skeleton for a kind the cluster serves (custom resources: spec fields from the CRD schema) */
+    @GetMapping("/template")
+    public ResponseEntity<CreateService.Template> template(@RequestParam String kind, @RequestParam(required = false) String group,
+                                                           @RequestParam(required = false) String namespace) {
+        return creates.template(kind, group, namespace).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
     public record DeleteRequest(String kind, String namespace, String name, String propagation, boolean force) {}

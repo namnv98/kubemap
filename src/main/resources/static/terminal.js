@@ -40,7 +40,7 @@ function connectTerminal() {
   const dark = document.documentElement.dataset.theme !== 'light';
   const xt = term.xterm = new Terminal({
     cursorBlink: true, fontSize: 13, scrollback: 5000, convertEol: false,
-    fontFamily: 'ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
+    fontFamily: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
     theme: dark ? { background: '#0b0e14', foreground: '#e6eaf2', cursor: '#7b97ff', selectionBackground: '#33416a' }
                 : { background: '#ffffff', foreground: '#1b2130', cursor: '#3b57d6', selectionBackground: '#c9d4fb' },
   });

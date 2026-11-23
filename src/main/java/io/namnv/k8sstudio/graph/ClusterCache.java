@@ -103,6 +103,43 @@ public class ClusterCache {
     /** node heartbeats (kube-node-lease), for `describe node`; renewed every ~10s, so they don't trigger graph pushes */
     volatile SharedIndexInformer<io.fabric8.kubernetes.api.model.coordination.v1.Lease> nodeLeases;
 
+    /** Built-in kinds that only some clusters serve (newer / beta APIs) and need no typed model: watched as generic
+     *  objects, and only when discovery says the API exists, so an older cluster shows no informer errors.
+     *  kind, group ("" = core), plural, namespaced, live (push graph updates on change) */
+    private record ExtraSpec(String kind, String group, String plural, boolean namespaced, boolean live) {}
+    private static final List<ExtraSpec> EXTRA_SPECS = List.of(
+            new ExtraSpec("Endpoints", "", "endpoints", true, false),
+            new ExtraSpec("PodTemplate", "", "podtemplates", true, true),
+            new ExtraSpec("ControllerRevision", "apps", "controllerrevisions", true, true),
+            new ExtraSpec("IPAddress", "networking.k8s.io", "ipaddresses", false, true),
+            new ExtraSpec("ServiceCIDR", "networking.k8s.io", "servicecidrs", false, true),
+            new ExtraSpec("FlowSchema", "flowcontrol.apiserver.k8s.io", "flowschemas", false, false),
+            new ExtraSpec("PriorityLevelConfiguration", "flowcontrol.apiserver.k8s.io", "prioritylevelconfigurations", false, false),
+            new ExtraSpec("ClusterTrustBundle", "certificates.k8s.io", "clustertrustbundles", false, true),
+            new ExtraSpec("PodCertificateRequest", "certificates.k8s.io", "podcertificaterequests", true, true),
+            new ExtraSpec("CSIStorageCapacity", "storage.k8s.io", "csistoragecapacities", true, false),
+            new ExtraSpec("VolumeAttributesClass", "storage.k8s.io", "volumeattributesclasses", false, true),
+            new ExtraSpec("MutatingAdmissionPolicy", "admissionregistration.k8s.io", "mutatingadmissionpolicies", false, true),
+            new ExtraSpec("MutatingAdmissionPolicyBinding", "admissionregistration.k8s.io", "mutatingadmissionpolicybindings", false, true),
+            new ExtraSpec("ResourceClaim", "resource.k8s.io", "resourceclaims", true, true),
+            new ExtraSpec("ResourceClaimTemplate", "resource.k8s.io", "resourceclaimtemplates", true, true),
+            new ExtraSpec("ResourceSlice", "resource.k8s.io", "resourceslices", false, true),
+            new ExtraSpec("DeviceClass", "resource.k8s.io", "deviceclasses", false, true),
+            new ExtraSpec("DeviceTaintRule", "resource.k8s.io", "devicetaintrules", false, true),
+            new ExtraSpec("StorageVersionMigration", "storagemigration.k8s.io", "storageversionmigrations", false, true),
+            // alpha / beta APIs (off unless the cluster enables them)
+            new ExtraSpec("StorageVersion", "internal.apiserver.k8s.io", "storageversions", false, false),
+            new ExtraSpec("EvictionRequest", "lifecycle.k8s.io", "evictionrequests", true, true),
+            new ExtraSpec("Workload", "scheduling.k8s.io", "workloads", true, true),
+            new ExtraSpec("PodGroup", "scheduling.k8s.io", "podgroups", true, true),
+            new ExtraSpec("CompositePodGroup", "scheduling.k8s.io", "compositepodgroups", true, true),
+            new ExtraSpec("LeaseCandidate", "coordination.k8s.io", "leasecandidates", true, false),
+            new ExtraSpec("ResourcePoolStatusRequest", "resource.k8s.io", "resourcepoolstatusrequests", false, true));
+    public record ExtraType(String kind, String group, String version, boolean namespaced,
+                            SharedIndexInformer<GenericKubernetesResource> informer) {}
+    /** kind -> informer, for the EXTRA_SPECS the cluster serves */
+    private final Map<String, ExtraType> extraTypes = new ConcurrentHashMap<>();
+
     /** CRD name -> informer of its objects. */
     private final Map<String, CustomType> customTypes = new ConcurrentHashMap<>();
 
@@ -126,6 +163,7 @@ public class ClusterCache {
         informers.values().forEach(SharedIndexInformer::stop);
         informers.clear();
         customTypes.clear();
+        extraTypes.clear();
         errors.clear();
         start();
         changed();
@@ -177,6 +215,7 @@ public class ClusterCache {
         csiDrivers = inform("csidrivers", client.storage().v1().csiDrivers());
         csiNodes = inform("csinodes", client.storage().v1().csiNodes());
         leases = inform("leases", client.leases().inAnyNamespace(), false);
+        informExtras();
         if (customResourcesEnabled) {
             int gen = generation;
             crds.addEventHandler(new ResourceEventHandler<>() {
@@ -217,6 +256,48 @@ public class ClusterCache {
         return inf;
     }
 
+    // ------------------------------------------------------------------ optional built-in kinds
+
+    /** served version of group/plural: the group's preferred version first, then the others; null = not served */
+    private String servedVersion(String group, String plural) {
+        try {
+            List<String> versions = new ArrayList<>();
+            if (group.isEmpty()) versions.add("v1");
+            else {
+                var g = client.getApiGroup(group);
+                if (g == null) return null;
+                if (g.getPreferredVersion() != null) versions.add(g.getPreferredVersion().getVersion());
+                g.getVersions().forEach(v -> { if (!versions.contains(v.getVersion())) versions.add(v.getVersion()); });
+            }
+            for (String v : versions) {
+                var list = client.getApiResources(group.isEmpty() ? v : group + "/" + v);
+                if (list != null && list.getResources().stream().anyMatch(r -> plural.equals(r.getName()))) return v;
+            }
+        } catch (RuntimeException e) {
+            log.debug("discovery of {}/{} failed: {}", group, plural, e.getMessage());
+        }
+        return null;
+    }
+
+    private void informExtras() {
+        for (ExtraSpec x : EXTRA_SPECS) {
+            String v = servedVersion(x.group(), x.plural());
+            if (v == null) continue;
+            var op = client.genericKubernetesResources(new ResourceDefinitionContext.Builder()
+                    .withGroup(x.group()).withVersion(v).withKind(x.kind()).withPlural(x.plural()).withNamespaced(x.namespaced()).build());
+            SharedIndexInformer<GenericKubernetesResource> inf = x.namespaced()
+                    ? inform(x.plural(), op.inAnyNamespace(), x.live()) : inform(x.plural(), op, x.live());
+            extraTypes.put(x.kind(), new ExtraType(x.kind(), x.group(), v, x.namespaced(), inf));
+        }
+    }
+
+    public Collection<ExtraType> extraTypes() { return extraTypes.values(); }
+
+    /** optional built-in kinds this cluster does not serve (the menu leaves them out) */
+    public List<String> unservedKinds() {
+        return EXTRA_SPECS.stream().map(ExtraSpec::kind).filter(k -> !extraTypes.containsKey(k)).toList();
+    }
+
     // ------------------------------------------------------------------ custom resources
 
     private synchronized void syncCustomType(CustomResourceDefinition crd) {
@@ -246,6 +327,13 @@ public class ClusterCache {
         informers.remove("cr:" + crdName);
         errors.remove("cr:" + crdName);
         changed();
+    }
+
+    /** the CRD defining group/kind, from the informer (empty when custom resources aren't mirrored) */
+    public Optional<CustomResourceDefinition> crd(String group, String kind) {
+        if (crds == null) return Optional.empty();
+        return crds.getStore().list().stream()
+                .filter(c -> group.equals(c.getSpec().getGroup()) && kind.equals(c.getSpec().getNames().getKind())).findFirst();
     }
 
     public Collection<CustomType> customTypes() {
@@ -299,7 +387,11 @@ public class ClusterCache {
     /** Finds any object we mirror by kind / namespace / name (custom resources by kind). */
     public Optional<HasMetadata> find(String kind, String ns, String name) {
         SharedIndexInformer<? extends HasMetadata> inf = builtin(kind);
-        if (inf != null) return Optional.ofNullable(get(inf, ns, name));
+        if (inf != null) {
+            HasMetadata o = get(inf, ns, name);
+            if (o == null && "Lease".equals(kind) && nodeLeases != null) o = get(nodeLeases, ns, name); // kube-node-lease: own informer
+            return Optional.ofNullable(o);
+        }
         for (CustomType t : customTypes.values()) {
             if (t.kind().equals(kind)) {
                 HasMetadata o = get(t.informer(), t.namespaced() ? ns : null, name);
@@ -351,7 +443,9 @@ public class ClusterCache {
             case "CSIDriver" -> csiDrivers;
             case "CSINode" -> csiNodes;
             case "Lease" -> leases;
-            default -> null;
+            case "EndpointSlice" -> endpointSlices;
+            case "CustomResourceDefinition" -> crds;
+            default -> { ExtraType x = extraTypes.get(kind); yield x == null ? null : x.informer(); }
         };
     }
 
@@ -378,6 +472,23 @@ public class ClusterCache {
 
     public List<String> namespaceNames() {
         return namespaces.getStore().list().stream().map(n -> n.getMetadata().getName()).sorted().toList();
+    }
+
+    /**
+     * Drops the errors of informers that work again. start() only completes once (the first sync), so an informer that
+     * failed later (API server restarted) and then re-listed on its own is noticed here: it is watching again.
+     * Called by GraphStreamer every few seconds; a change is signalled so browsers get the cleared warnings.
+     */
+    public void pruneRecovered() {
+        boolean any = false;
+        for (var e : informers.entrySet()) {
+            String err = errors.get(e.getKey());
+            if (err != null && e.getValue().isWatching() && errors.remove(e.getKey(), err)) {
+                log.info("informer {} recovered ({} objects)", e.getKey(), e.getValue().getStore().list().size());
+                any = true;
+            }
+        }
+        if (any) changed();
     }
 
     /** Human-readable problems: informers not yet synced / failing. Empty = everything live. */

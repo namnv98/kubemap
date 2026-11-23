@@ -53,6 +53,45 @@ ICONS.MiddlewareTCP = ICONS.Middleware; ICONS.TraefikService = ICONS.Service;
 ICONS.Role = ICONS.ClusterRole = ICONS.RBAC;
 ICONS.Quota = ICONS.ResourceQuota; ICONS.Admission = ICONS.ValidatingWebhookConfiguration; ICONS.CSI = ICONS.CSIDriver; ICONS.Scheduling = ICONS.PriorityClass;
 ICONS.ClusterRoleBinding = ICONS.RoleBinding;
+Object.assign(ICONS, {
+  Namespace: '<rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 2"/><path d="M8 9h8M8 13h5"/>',
+  EndpointSlice: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5.5 5.5M12 11.5l5.5 5.5"/>',
+  HelmChart: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M5 19l3-3M16 8l3-3"/>',
+  Addon: '<path d="M12 3v18M3 12h18"/><rect x="4" y="4" width="16" height="16" rx="3"/>',
+});
+ICONS.HelmChartConfig = ICONS.HelmChart;
+Object.assign(ICONS, {
+  CustomResourceDefinition: '<path d="M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2"/><path d="M9 12h6M12 9v6"/>',
+  Endpoints: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/>',
+  PodTemplate: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><path d="M12 8l4 2.3v3.4L12 16l-4-2.3v-3.4z"/>',
+  ControllerRevision: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/><path d="M4 12H2M22 12h-2"/>',
+  IPAddress: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7.5 10v4M10.5 14v-4h2a1.5 1.5 0 0 1 0 3h-2"/>',
+  ServiceCIDR: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 12h10M7 15h6"/>',
+  FlowSchema: '<path d="M3 6h7l3 6-3 6H3M14 12h7M18 9l3 3-3 3"/>',
+  PriorityLevelConfiguration: '<path d="M5 20V14M10 20V10M15 20V6M20 20V3"/>',
+  ClusterTrustBundle: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 11h6M9 14h4"/>',
+  PodCertificateRequest: '<rect x="4" y="5" width="16" height="12" rx="2"/><circle cx="12" cy="11" r="2.5"/><path d="M10.5 13.5L9.5 20l2.5-1.5 2.5 1.5-1-6.5"/>',
+  CSIStorageCapacity: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  VolumeAttributesClass: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M9 13h6"/>',
+  MutatingAdmissionPolicy: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12h6M12 9v6"/>',
+  ResourceClaim: '<rect x="5" y="7" width="14" height="10" rx="2"/><path d="M9 7V4M15 7V4M9 20v-3M15 20v-3M2 10h3M2 14h3M19 10h3M19 14h3"/>',
+  ResourceSlice: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M4 14.5h16M12 4v16"/>',
+  DeviceClass: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+  DeviceTaintRule: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
+  StorageVersionMigration: '<path d="M4 7h12l-3-3M20 17H8l3 3"/>',
+  BackendTLSPolicy: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  ReferenceGrant: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  ListenerSet: '<path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/>',
+  TLSOption: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2"/>',
+  ServersTransport: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>',
+  ETCDSnapshotFile: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v6c0 1.4 3.1 2.5 7 2.5M19 6v4"/><circle cx="17" cy="17" r="4"/><path d="M17 15.5V17l1 1"/>',
+});
+['MutatingAdmissionPolicyBinding'].forEach(k => ICONS[k] = ICONS.MutatingAdmissionPolicy);
+ICONS.ResourceClaimTemplate = ICONS.ResourceClaim; ICONS.ResourcePoolStatusRequest = ICONS.ResourceSlice;
+ICONS.StorageVersion = ICONS.StorageVersionMigration; ICONS.LeaseCandidate = ICONS.ControllerRevision;
+ICONS.Workload = '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>';
+ICONS.PodGroup = '<path d="M8 3l4 2.3v4.4L8 12l-4-2.3V5.3zM16 12l4 2.3v4.4L16 21l-4-2.3v-4.4z"/>'; ICONS.CompositePodGroup = ICONS.PodGroup;
+ICONS.EvictionRequest = '<path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 12H3M6 8l-4 4 4 4"/>'; ICONS.ServersTransportTCP = ICONS.ServersTransport; ICONS.TLSStore = ICONS.TLSOption;
 
 const KINDS = {
   Ingress:                 { label: 'Ingress',     color: '#a371f7' },
@@ -94,8 +133,37 @@ const KINDS = {
   CSIDriver:               { label: 'CSIDriver',   color: '#7c3aed' },
   CSINode:                 { label: 'CSINode',     color: '#78716c' },
   Lease:                   { label: 'Lease',       color: '#94a3b8' },
+  Namespace:               { label: 'Namespace',   color: '#64748b' },
+  EndpointSlice:           { label: 'EndpointSlice', color: '#60a5fa' },
+  CustomResourceDefinition: { label: 'CRD',        color: '#f472b6' },
+  Endpoints:               { label: 'Endpoints',   color: '#93c5fd' },
+  PodTemplate:             { label: 'PodTemplate', color: '#4ade80' },
+  ControllerRevision:      { label: 'ControllerRevision', color: '#94a3b8' },
+  IPAddress:               { label: 'IPAddress',   color: '#38bdf8' },
+  ServiceCIDR:             { label: 'ServiceCIDR', color: '#0284c7' },
+  FlowSchema:              { label: 'FlowSchema',  color: '#a78bfa' },
+  PriorityLevelConfiguration: { label: 'PriorityLevel', color: '#8b5cf6' },
+  ClusterTrustBundle:      { label: 'ClusterTrustBundle', color: '#eab308' },
+  PodCertificateRequest:   { label: 'PodCertificateRequest', color: '#facc15' },
+  CSIStorageCapacity:      { label: 'CSIStorageCapacity', color: '#818cf8' },
+  VolumeAttributesClass:   { label: 'VolumeAttributesClass', color: '#a5b4fc' },
+  MutatingAdmissionPolicy: { label: 'MutatingPolicy', color: '#be185d' },
+  MutatingAdmissionPolicyBinding: { label: 'MutatingPolicyBinding', color: '#f9a8d4' },
+  ResourceClaim:           { label: 'ResourceClaim', color: '#f97316' },
+  ResourceClaimTemplate:   { label: 'ResourceClaimTemplate', color: '#fb923c' },
+  ResourceSlice:           { label: 'ResourceSlice', color: '#ea580c' },
+  DeviceClass:             { label: 'DeviceClass', color: '#c2410c' },
+  DeviceTaintRule:         { label: 'DeviceTaintRule', color: '#9a3412' },
+  StorageVersionMigration: { label: 'StorageVersionMigration', color: '#64748b' },
+  StorageVersion:          { label: 'StorageVersion', color: '#64748b' },
+  EvictionRequest:         { label: 'EvictionRequest', color: '#ef4444' },
+  Workload:                { label: 'Workload (scheduling)', color: '#22d3ee' },
+  PodGroup:                { label: 'PodGroup',    color: '#4ade80' },
+  CompositePodGroup:       { label: 'CompositePodGroup', color: '#86efac' },
+  LeaseCandidate:          { label: 'LeaseCandidate', color: '#94a3b8' },
+  ResourcePoolStatusRequest: { label: 'ResourcePoolStatus', color: '#ea580c' },
 };
-/* well-known custom resources (Gateway API, Traefik): own colours / icons / columns instead of the generic "Custom" look */
+/* well-known custom resources (Gateway API, Traefik, k3s): own colours / icons / columns instead of the generic "Custom" look */
 const KNOWN_CR = {
   Gateway: { label: 'Gateway', color: '#8b5cf6' }, GatewayClass: { label: 'GatewayClass', color: '#a78bfa' },
   HTTPRoute: { label: 'HTTPRoute', color: '#c084fc' }, GRPCRoute: { label: 'GRPCRoute', color: '#c084fc' },
@@ -104,7 +172,53 @@ const KNOWN_CR = {
   IngressRouteUDP: { label: 'IngressRouteUDP', color: '#a371f7' },
   Middleware: { label: 'Middleware', color: '#2dd4bf' }, MiddlewareTCP: { label: 'MiddlewareTCP', color: '#2dd4bf' },
   TraefikService: { label: 'TraefikService', color: '#3b82f6' },
+  HelmChart: { label: 'HelmChart', color: '#0f62fe' }, HelmChartConfig: { label: 'HelmChartConfig', color: '#4589ff' },
+  Addon: { label: 'Addon', color: '#78716c' },
+  BackendTLSPolicy: { label: 'BackendTLSPolicy', color: '#7c3aed' }, ReferenceGrant: { label: 'ReferenceGrant', color: '#a78bfa' },
+  ListenerSet: { label: 'ListenerSet', color: '#8b5cf6' },
+  TLSOption: { label: 'TLSOption', color: '#14b8a6' }, TLSStore: { label: 'TLSStore', color: '#0d9488' },
+  ServersTransport: { label: 'ServersTransport', color: '#2563eb' }, ServersTransportTCP: { label: 'ServersTransportTCP', color: '#2563eb' },
+  ETCDSnapshotFile: { label: 'ETCDSnapshot', color: '#0ea5e9' },
 };
+/*
+ * Custom resources are grouped in two layers (like Rancher's mapGroup, with an automatic fallback instead of raw groups):
+ *  1. CR_PRODUCTS: a short list of well-known products, matched on the API group or any sub-group of it
+ *     ("istio.io" also covers networking.istio.io). The name is a sidebar group: a built-in one ("Lưu trữ"), a fixed
+ *     product group of GRID_GROUPS (grid.js), or a group of its own.
+ *  2. anything else goes to "Tuỳ chỉnh (CRD)", headed by the domain that owns the API group (ownerDomain).
+ * Well-known kinds (KNOWN_CR) are recognised by group AND kind: an Istio Gateway is not a Gateway API Gateway.
+ */
+const CR_PRODUCTS = [
+  ['gateway.networking.k8s.io', 'Gateway API'], ['gateway.networking.x-k8s.io', 'Gateway API'],
+  ['policy.networking.k8s.io', 'Mạng'], ['snapshot.storage.k8s.io', 'Lưu trữ'], ['groupsnapshot.storage.k8s.io', 'Lưu trữ'],
+  ['traefik.io', 'Traefik'], ['traefik.containo.us', 'Traefik'],
+  ['k3s.cattle.io', 'k3s / RKE2'], ['helm.cattle.io', 'Helm controller'], // helm-controller: bundled by k3s / RKE2, also installable anywhere
+  ['cert-manager.io', 'cert-manager'], ['monitoring.coreos.com', 'Prometheus Operator'], ['istio.io', 'Istio'],
+  ['argoproj.io', 'Argo'], ['fluxcd.io', 'Flux'], ['cilium.io', 'Cilium'], ['projectcalico.org', 'Calico'],
+  ['velero.io', 'Velero'], ['keda.sh', 'KEDA'], ['kyverno.io', 'Kyverno'], ['gatekeeper.sh', 'Gatekeeper'],
+  ['external-secrets.io', 'External Secrets'], ['longhorn.io', 'Longhorn'], ['ceph.rook.io', 'Rook Ceph'],
+  ['knative.dev', 'Knative'], ['karpenter.sh', 'Karpenter'], ['cluster.x-k8s.io', 'Cluster API'],
+];
+const crProduct = g => (g ? CR_PRODUCTS.find(([d]) => g === d || g.endsWith('.' + d))?.[1] ?? null : null);
+/*
+ * The domain that owns an API group: its last two labels (three for co.uk-style suffixes), so traefik.io and
+ * hub.traefik.io, or helm.cattle.io and k3s.cattle.io, land together. Domains shared by unrelated projects keep one more
+ * label (snapshot.storage.k8s.io → storage.k8s.io, s3.services.k8s.aws → services.k8s.aws).
+ */
+const SHARED_DOMAINS = new Set(['k8s.io', 'x-k8s.io', 'kubernetes.io', 'k8s.aws']);
+function ownerDomain(g) {
+  const p = g.split('.'), last2 = p.slice(-2).join('.');
+  const n = SHARED_DOMAINS.has(last2) || (p.length > 2 && p.at(-1).length === 2 && /^(co|com|org|net|gov|edu|ac)$/.test(p.at(-2))) ? 3 : 2;
+  return p.slice(-n).join('.');
+}
+[['Gateway API', ['Gateway', 'GatewayClass', 'HTTPRoute', 'GRPCRoute', 'TCPRoute', 'TLSRoute', 'UDPRoute', 'BackendTLSPolicy', 'ReferenceGrant', 'ListenerSet']],
+ ['Traefik', ['IngressRoute', 'IngressRouteTCP', 'IngressRouteUDP', 'Middleware', 'MiddlewareTCP', 'TraefikService', 'TLSOption', 'TLSStore',
+   'ServersTransport', 'ServersTransportTCP']],
+ ['k3s / RKE2', ['Addon', 'ETCDSnapshotFile']],
+ ['Helm controller', ['HelmChart', 'HelmChartConfig']],
+].forEach(([p, ks]) => ks.forEach(k => { KNOWN_CR[k].product = p; }));
+/* the well-known entry for a node, or null; nodes without a group (placeholders) match by kind */
+const knownCR = n => { const c = KNOWN_CR[n.kind]; return c && (!n.group || crProduct(n.group) === c.product) ? c : null; };
 const CUSTOM = { label: 'Custom', color: '#f472b6' };
 const RBAC_KINDS = ['Role', 'RoleBinding', 'ClusterRole', 'ClusterRoleBinding'];
 /* kinds that share one filter chip */
@@ -162,14 +276,15 @@ const EDGE_GROUP = {
 };
 const CARD_W = 232, CARD_H = 64, TILE_W = 300, TILE_H = 128;
 const MIN_READABLE_ZOOM = 0.7; // below this card text is too small to read
-const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif';
+const FONT = 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+const MONO = 'JetBrains Mono, ui-monospace, SF Mono, Menlo, monospace';
 const CLUSTER = '~cluster';
 const LOD_ZOOM = 0.4;
 
 /* ================= state & utils ================= */
 const $ = id => document.getElementById(id);
 const state = { graph: null, es: null, structureKey: '', first: true, health: null, query: '', hovered: null, selected: null,
-  panelNs: null, expanded: new Set(), focusNs: null, manual: new Map(), systemNs: [/^kube-/], details: { id: null, at: 0, data: null } };
+  panelNs: null, panelHelm: null, panelBack: null, expanded: new Set(), focusNs: null, manual: new Map(), systemNs: [/^kube-/], details: { id: null, at: 0, data: null } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get: k => { try { return localStorage.getItem('k8s-studio.' + k); } catch { return null; } },
                 set: (k, v) => { try { localStorage.setItem('k8s-studio.' + k, v); } catch {} } };
@@ -179,8 +294,10 @@ const icon = (kind, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${ICO
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const H = h => (['ok', 'warn', 'error'].includes(h) ? h : 'unknown');
 const healthColor = h => css('--' + H(h));
-const kindInfo = n => (n.group ? KNOWN_CR[n.kind] || { ...CUSTOM, label: n.kind } : KINDS[n.kind] || KNOWN_CR[n.kind] || { ...CUSTOM, label: n.kind });
-const iconKind = n => (ICONS[n.kind] && (!n.group || KNOWN_CR[n.kind]) ? n.kind : 'Custom');
+/* colour of a card drawn as a plain block when zoomed far out: its problem if it has one, else its kind */
+const blockColor = n => n.missing || n.health === 'error' || n.health === 'warn' ? healthColor(n.health) : kindInfo(n).color;
+const kindInfo = n => (n.group ? knownCR(n) || { ...CUSTOM, label: n.kind } : KINDS[n.kind] || KNOWN_CR[n.kind] || { ...CUSTOM, label: n.kind });
+const iconKind = n => (ICONS[n.kind] && (!n.group || knownCR(n)) ? n.kind : 'Custom');
 const chipOf = n => (n.group ? 'Custom' : RBAC_KINDS.includes(n.kind) ? 'RBAC' : CHIP_GROUP[n.kind] || (KINDS[n.kind] ? n.kind : 'Custom'));
 const isVisible = n => (n.missing || chipOn[chipOf(n)]) && (n.kind !== 'Node' || nodeCardWanted(n));
 /* every Node comes with the graph (for the node bar); in one namespace only those running its pods get a card, as before */
@@ -202,7 +319,7 @@ const truncEnd = (s, max) => { s = String(s ?? ''); return s.length <= max ? s :
 /* cut text to a pixel width (proportional fonts: character counts are not reliable); middle cut keeps pod hash suffixes */
 const measureCtx = document.createElement('canvas').getContext('2d');
 function fitText(text, px, weight, maxW, middle) {
-  text = String(text ?? '');
+  text = tr(String(text ?? '')); // drawn into the cards' SVG, outside the DOM translation
   measureCtx.font = `${weight} ${px}px ${FONT}`;
   const w = t => measureCtx.measureText(t).width;
   if (w(text) <= maxW) return text;
@@ -285,7 +402,7 @@ function cardImage(n, hovered = false, selected = false) {
     const txt = `${ratio[0]}/${ratio[1]}`, pw = Math.round(txt.length * 6.6 + 12);
     const pc = ratio[1] === 0 || (ratio[0] < ratio[1] && n.health === 'ok') ? css('--unknown') : ratio[0] >= ratio[1] ? css('--ok') : ratio[0] === 0 ? css('--error') : css('--warn');
     pill = `<rect x="${w - 12 - pw}" y="44" width="${pw}" height="16" rx="5" fill="${pc}" fill-opacity="0.14"/>
-      <text x="${w - 12 - pw / 2}" y="55.5" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, monospace" font-size="10.5" font-weight="700" fill="${pc}">${txt}</text>`;
+      <text x="${w - 12 - pw / 2}" y="55.5" text-anchor="middle" font-family="${MONO}" font-size="10.5" font-weight="700" fill="${pc}">${txt}</text>`;
     statusMax -= pw + 8;
   }
   const svg = `<g>
@@ -324,7 +441,7 @@ function tileImage(s, hovered = false) {
   const dots = [[s.err, err, 'lỗi'], [s.warn, warn, 'cảnh báo'], [s.ok, ok, 'ổn']].filter(d => d[0] || d[2] === 'ổn');
   let dx = 18, dotsSvg = '';
   for (const [n, c, l] of dots) {
-    const t = `${n} ${l}`;
+    const t = `${n} ${tr(l)}`;
     dotsSvg += `<circle cx="${dx + 4}" cy="93" r="4" fill="${c}"/><text x="${dx + 12}" y="97" font-family="${FONT}" font-size="12" fill="${css('--text')}">${t}</text>`;
     dx += 22 + t.length * 6.6;
   }
@@ -333,11 +450,11 @@ function tileImage(s, hovered = false) {
       stroke-width="${s.err ? 1.8 : 1.2}" ${s.system ? 'stroke-dasharray="6 4"' : ''}/>
     <text x="18" y="31" font-family="${FONT}" font-size="15.5" font-weight="700" fill="${css('--text')}">${esc(fitText(s.label, 15.5, 700, s.system ? w - 18 - 96 : w - 36, true))}</text>
     ${s.system ? `<rect x="${w - 84}" y="16" width="66" height="20" rx="10" fill="${faint}" fill-opacity="0.18"/>
-      <text x="${w - 51}" y="30" text-anchor="middle" font-family="${FONT}" font-size="10.5" fill="${muted}">hệ thống</text>` : ''}
+      <text x="${w - 51}" y="30" text-anchor="middle" font-family="${FONT}" font-size="10.5" fill="${muted}">${tr('hệ thống')}</text>` : ''}
     <text x="18" y="52" font-family="${FONT}" font-size="11.5" fill="${muted}">${esc(fitText(s.line, 11.5, 400, w - 36))}</text>
     ${bar}
     ${dotsSvg}
-    <text x="18" y="118" font-family="${FONT}" font-size="10.5" fill="${faint}">Bấm để mở rộng</text>
+    <text x="18" y="118" font-family="${FONT}" font-size="10.5" fill="${faint}">${tr('Bấm để mở rộng')}</text>
   </g>`;
   return svgUri(elevated(svg, w, h, hovered));
 }
@@ -352,8 +469,12 @@ function edgeShape() {
 /* summary label of a namespace box when zoomed far out: ~15px on screen, but never bigger than the box allows */
 function lodFont(ele) {
   const z = Math.max(cy.zoom(), 0.03);
+  if (lodSmall(ele)) return 12.5 / z;
   return Math.max(1, Math.min(15 / z, ele.width() * 0.075, ele.height() * 0.14));
 }
+/* a box too small for its summary on screen: its name goes beside it instead (stays readable, never hidden) */
+const lodSmall = ele => Math.min(15 / Math.max(cy.zoom(), 0.03), ele.width() * 0.075, ele.height() * 0.14) * cy.zoom() < 8;
+const lodText = ele => lodSmall(ele) ? `${ele.data('lodShort') || ele.data('ns')}` : ele.data('lodLabel');
 
 function cyStyle() {
   const muted = css('--muted'), faint = css('--faint'), accent = css('--accent'), policy = '#a78bfa', error = css('--error');
@@ -416,15 +537,25 @@ function cyStyle() {
       'line-style': 'dashed', 'line-dash-pattern': [8, 5] } }, // highlighted links run too (see flow animation)
     // level of detail must come last so it wins over the per-edge-type opacity rules
     { selector: 'node.group.lod', style: {
-      'label': 'data(lodLabel)', 'text-valign': 'center', 'text-margin-y': 0, 'text-wrap': 'wrap', 'line-height': 1.5,
-      'text-max-width': ele => ele.width() * 0.9, 'font-size': lodFont, 'text-opacity': ele => (lodFont(ele) * cy.zoom() < 7 ? 0 : 1),
-      'background-color': 'data(hcolor)', 'background-opacity': 0.14, 'border-color': 'data(hcolor)', 'border-width': 2,
+      'label': ele => ele.data('lodShort') || ele.data('ns'), 'text-wrap': 'none',
+      'text-valign': ele => lodSmall(ele) ? 'center' : 'top', 'text-halign': ele => lodSmall(ele) ? 'right' : 'center',
+      'text-margin-y': ele => lodSmall(ele) ? 0 : -10 / Math.max(cy.zoom(), 0.03),
+      'text-margin-x': ele => lodSmall(ele) ? 8 / Math.max(cy.zoom(), 0.03) : 0,
+      'font-size': () => 13 / Math.max(cy.zoom(), 0.03), 'font-weight': 650, 'color': css('--text'), 'text-opacity': 1,
+      'background-color': 'data(hcolor)', 'background-opacity': 0.05, 'border-color': 'data(hcolor)',
+      'border-width': () => 1.5 / Math.max(cy.zoom(), 0.03), 'border-opacity': 0.6,
     }},
-    { selector: 'node.card.lod', style: { 'opacity': 0, 'events': 'no' } },
-    { selector: 'edge.lod', style: { 'opacity': 0 } },
+    // far out the cards turn into plain blocks in their kind's colour (red / amber for problems): the shape of the
+    // namespace stays visible and problems stand out, instead of an empty box
+    { selector: 'node.card.lod', style: { 'background-image': 'none', 'background-color': 'data(kc)',
+      'background-opacity': ele => { const r = ele.data('raw'); return r && (r.missing || r.health === 'error' || r.health === 'warn') ? 0.95 : 0.38; },
+      'corner-radius': 14, 'events': 'no' } },
+    { selector: 'edge.lod', style: { 'opacity': 0.35, 'width': () => 1.2 / Math.max(cy.zoom(), 0.03), 'target-arrow-shape': 'none',
+      'line-style': 'solid' } },
   ];
 }
-const cy = cyRef = cytoscape({ container: $('cy'), style: cyStyle(), minZoom: 0.05, maxZoom: 2.5, boxSelectionEnabled: false });
+const cy = cyRef = cytoscape({ container: $('cy'), style: cyStyle(), minZoom: 0.05, maxZoom: 2.5, boxSelectionEnabled: false,
+  wheelSensitivity: 0.35 }); // finer steps: the default jumps ~2x per notch
 
 /* ----- smooth S-curves: control points computed per edge (see edge styles) ----- */
 function routeEdge(e) {
@@ -580,7 +711,7 @@ const COLUMNS = [
 const COL_OF = {};
 COLUMNS.forEach((c, i) => c.kinds.forEach(k => { COL_OF[k] = i; }));
 // unknown custom resources sit with the Services (most operators' CRs own or feed workloads)
-const colOf = raw => (raw.group && !KNOWN_CR[raw.kind] ? COL_OF.Service : COL_OF[raw.kind] ?? COL_OF.Service);
+const colOf = raw => (raw.group && !knownCR(raw) ? COL_OF.Service : COL_OF[raw.kind] ?? COL_OF.Service);
 const KIND_RANK = {};
 COLUMNS.flatMap(c => c.kinds).forEach((k, i) => { KIND_RANK[k] = i; });
 const COL_GAP = 120, ROW_GAP = 16, COMP_GAP = 44, ISO_ROWS = 6;
@@ -825,10 +956,19 @@ function groupedLayout(animate, fit) {
     animationEasing: 'ease-out-cubic', fit: fit && !focus, padding: 50,
     stop: () => {
       if (!focus) return;
-      const g = cy.getElementById('ns:' + focus);
-      if (g.nonempty()) cy.animate({ fit: { eles: g, padding: 60 }, duration: 400, easing: 'ease-out-cubic' });
+      // after the detail panel has slid in (it shrinks the canvas)
+      setTimeout(() => { cy.resize(); focusOn(cy.getElementById('ns:' + focus)); }, 260);
     },
   }).run();
+}
+
+/* an expanded namespace box goes to the middle of the screen; zoomed to fit when that stays readable, else at reading size */
+function focusOn(eles) {
+  if (!eles || eles.empty()) return;
+  const pad = 60, bb = eles.boundingBox();
+  const z = Math.max(MIN_READABLE_ZOOM, Math.min((cy.width() - 2 * pad) / bb.w, (cy.height() - 2 * pad) / bb.h, 1.1));
+  cy.animate({ zoom: z, pan: { x: cy.width() / 2 - (bb.x1 + bb.x2) / 2 * z, y: cy.height() / 2 - (bb.y1 + bb.y2) / 2 * z },
+    duration: 400, easing: 'ease-in-out-cubic' });
 }
 
 /* ================= model helpers ================= */
@@ -869,6 +1009,7 @@ function summarize(nodes, ns) {
     ? Object.entries(byKind).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => `${c} ${(KINDS[k] || { label: k }).label}`).join(' · ')
     : `${s.workloads} workload · ${s.pods} pod · ${s.services} service`;
   s.lodLabel = `${s.label}\n${s.pods} pod · ${s.err} lỗi · ${s.warn} cảnh báo`;
+  s.lodShort = `${s.label} · ${s.pods} pod${s.err ? ` · ${s.err} lỗi` : ''}${s.warn ? ` · ${s.warn} cảnh báo` : ''}`;
   s.hcolor = s.err ? css('--error') : s.warn ? css('--warn') : css('--ok');
   return s;
 }
@@ -1018,26 +1159,26 @@ function render(fitView) {
   if (key === state.structureKey && !fitView) {
     cards.forEach(({ n }) => {
       const el = cy.getElementById(n.id);
-      if (JSON.stringify(el.data('raw')) !== JSON.stringify(n)) el.data({ raw: n, img: cardImage(n), imgH: cardImage(n, true), imgS: cardImage(n, false, true) });
+      if (JSON.stringify(el.data('raw')) !== JSON.stringify(n)) el.data({ raw: n, kc: blockColor(n), img: cardImage(n), imgH: cardImage(n, true), imgS: cardImage(n, false, true) });
     });
     tiles.forEach(s => {
       const el = cy.getElementById('tile:' + s.ns);
       if (JSON.stringify(el.data('summary')) !== JSON.stringify(s)) el.data({ summary: s, img: tileImage(s), imgH: tileImage(s, true) });
     });
-    groups.forEach(s => cy.getElementById('ns:' + s.ns).data({ label: `${s.label}  ·  ${s.count}`, lodLabel: s.lodLabel, hcolor: s.hcolor }));
+    groups.forEach(s => cy.getElementById('ns:' + s.ns).data({ label: tr(`${s.label}  ·  ${s.count}`), lodLabel: tr(s.lodLabel), lodShort: tr(s.lodShort), hcolor: s.hcolor }));
   } else {
     const prev = new Map(cy.nodes('.card, .tile').map(n => [n.id(), n.position()]));
     state.structureKey = key;
     cy.batch(() => {
       cy.elements().remove();
       cy.add(groups.map(s => ({ group: 'nodes', classes: 'group' + (s.system ? ' system' : ''), selectable: false,
-        data: { id: 'ns:' + s.ns, ns: s.ns, order: s.order, label: `${s.label}  ·  ${s.count}`, lodLabel: s.lodLabel, hcolor: s.hcolor } })));
+        data: { id: 'ns:' + s.ns, ns: s.ns, order: s.order, label: tr(`${s.label}  ·  ${s.count}`), lodLabel: tr(s.lodLabel), lodShort: tr(s.lodShort), hcolor: s.hcolor } })));
       cy.add(tiles.map(s => ({ group: 'nodes', classes: 'tile', selectable: false, position: prev.get('tile:' + s.ns),
         data: { id: 'tile:' + s.ns, ns: s.ns, order: s.order, system: s.system, summary: s, img: tileImage(s), imgH: tileImage(s, true) } })));
       if (tiles.some(s => s.system))
-        cy.add({ group: 'nodes', classes: 'section', selectable: false, data: { id: 'section:system', label: 'Namespace hệ thống' } });
+        cy.add({ group: 'nodes', classes: 'section', selectable: false, data: { id: 'section:system', label: tr('Namespace hệ thống') } });
       cy.add(cards.map(({ n, parent }) => ({ group: 'nodes', classes: 'card', position: prev.get(n.id),
-        data: { id: n.id, raw: n, img: cardImage(n), imgH: cardImage(n, true), imgS: cardImage(n, false, true), h: cardH(n), parent } })));
+        data: { id: n.id, raw: n, kc: blockColor(n), img: cardImage(n), imgH: cardImage(n, true), imgS: cardImage(n, false, true), h: cardH(n), parent } })));
       cy.add(edges.map((e, i) => ({ group: 'edges',
         data: { id: 'e' + i, source: e.source, target: e.target, type: e.type, g: EDGE_GROUP[e.type] || 'dep', broken: missing.has(e.target), via: !!e.via } })));
       if (lod) cy.elements('.card, .group, edge').addClass('lod');
@@ -1090,13 +1231,24 @@ function matchesQuery(n, q) {
 function applyFocus() {
   cy.batch(() => {
     cy.elements().removeClass('faded lit');
-    if (state.hovered) {
-      const h = cy.getElementById(state.hovered);
-      if (h.nonempty()) h.connectedEdges().addClass('lit');
-    }
     const q = state.query.toLowerCase();
     const onNode = state.nodeFocus ? podsOnNode(state.nodeFocus) : null;
-    if (!q && !state.health && !onNode) return;
+    if (!q && !state.health && !onNode) {
+      // no filter: hovering a card lights it and its direct neighbours; a selected card keeps its whole chain lit
+      // (what leads to it and what it leads to). Everything else steps back.
+      const h = state.hovered ? cy.getElementById(state.hovered) : cy.collection();
+      const sel = cy.$('node.card:selected');
+      let keep = cy.collection(), lit = cy.collection();
+      if (h.nonempty()) h.connectedEdges().addClass('lit'); // hover only lights its links, nothing is dimmed
+      if (sel.nonempty()) {
+        const chain = sel.union(sel.predecessors()).union(sel.successors());
+        keep = chain.union(sel.neighborhood()); lit = chain.edges().union(sel.connectedEdges());
+      }
+      if (keep.empty()) return;
+      cy.elements().not(keep).not('.group, .section, .colhead, .isohead, .tile').addClass('faded');
+      lit.addClass('lit');
+      return;
+    }
     const hit = n => matchesQuery(n, q) && (!state.health || n.health === state.health) && (!onNode || onNode.has(n.id));
     const focus = cy.nodes('.card').filter(n => hit(n.data('raw')));
     // collapsed namespaces: keep the tile if anything inside matches
@@ -1125,7 +1277,23 @@ function upstreamOf(ids) {
   return seen;
 }
 
-/* ================= detail panel ================= */
+/* ================= detail panel =================
+ * One panel (#detail) for everything that has details: a Kubernetes object (showDetailRaw), a namespace (showNsPanel),
+ * a Helm release (helm.js). They share the shell below: resize edge, header buttons (push/overlay, wide, close), and
+ * dp-head / dp-tabs / dp-body; each brings its own header content and tabs. state.selected / panelNs / panelHelm says
+ * which one is shown. state.panelBack: where the "←" in the header returns to (a release, after opening one of its
+ * resources); set by the opener, cleared when anything else is opened.
+ */
+const PANEL_RESIZE = '<div class="dp-resize" id="dpResize" role="separator" aria-orientation="vertical" aria-label="Độ rộng panel" tabindex="0" title="Kéo để đổi độ rộng · nhấp đúp: mặc định · kéo hết sang phải: đóng"></div>';
+function panelButtons() {
+  return `<button class="icon-btn sm" id="dpMode" title="${panelModeTitle()}" aria-pressed="${panelMode() === 'overlay'}">${svgI(panelModeIcon())}</button>
+      <button class="icon-btn sm" id="dpWide" title="${panelIsWide() ? 'Thu hẹp panel' : 'Mở rộng panel'}" aria-pressed="${panelIsWide()}">${svgI(panelIsWide()
+        ? '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>' : '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')}</button>
+      <button class="icon-btn sm" id="dclose" title="Đóng (Esc)">${svgI('<path d="M6 6l12 12M18 6L6 18"/>')}</button>`;
+}
+const panelBackButton = () => (state.panelBack
+  ? `<button class="dp-back" data-panel-back title="Quay lại">${svgI('<path d="M15 6l-6 6 6 6"/>')}${esc(state.panelBack.label)}</button>` : '');
+
 function setPanel(open) {
   if ($('main').classList.contains('no-panel') !== open) return;
   $('main').classList.toggle('no-panel', !open);
@@ -1140,7 +1308,8 @@ function setPanel(open) {
 }
 
 function clearDetail(keepOpen) {
-  state.selected = null; state.panelNs = null;
+  state.selected = null; state.panelNs = null; state.panelHelm = null; state.panelBack = null;
+  if (typeof helmPanelClosed === 'function') helmPanelClosed();
   delete $('detail').dataset.id;
   if (!keepOpen) setPanel(false);
   $('detail').innerHTML = `<div class="d-empty">
@@ -1155,7 +1324,7 @@ function refreshPanel() {
     const el = cy.getElementById(state.selected);
     if (el.nonempty()) showDetail(el, true);
     else {
-      const n = state.graph.nodes.find(x => x.id === state.selected);
+      const n = selNode();
       n ? showDetailRaw(n, true) : clearDetail();
     }
   } else if (state.panelNs) showNsPanel(state.panelNs);
@@ -1193,9 +1362,22 @@ function relationsOf(n) {
   return groups;
 }
 
-function showDetailRaw(n, refresh) {
+/*
+ * The object shown in the panel: its live copy from the graph when the graph has it, else the copy it was opened
+ * with (a table row the graph doesn't carry: a Namespace, an object of a namespace not drawn…). One that was in the
+ * graph and left it was deleted: null, so the panel closes.
+ */
+function selNode() {
+  if (!state.selected) return null;
+  return state.graph?.nodes.find(x => x.id === state.selected) || (!state.selInGraph && state.selNode?.id === state.selected ? state.selNode : null);
+}
+
+function showDetailRaw(n, refresh, opts = {}) {
+  state.selNode = n; state.selInGraph = !!state.graph?.nodes.some(x => x.id === n.id);
   const sameNode = state.selected === n.id && $('detail').dataset.id === n.id;
-  state.selected = n.id; state.panelNs = null;
+  state.selected = n.id; state.panelNs = null; state.panelHelm = null;
+  state.docKind = n.kind; // which explanation of kind-dependent labels (Type, Ready…) the ⓘ shows
+  if (!refresh) state.panelBack = opts.back || null;
   setPanel(true);
   const d = state.details.id === n.id ? state.details.data : null;
   const rels = relationsOf(n);
@@ -1205,8 +1387,7 @@ function showDetailRaw(n, refresh) {
 
   if (!(refresh && sameNode)) {
     $('detail').dataset.id = n.id;
-    $('detail').innerHTML = `<div class="dp">
-      <div class="dp-resize" id="dpResize" role="separator" aria-orientation="vertical" aria-label="Độ rộng panel" tabindex="0" title="Kéo để đổi độ rộng · nhấp đúp: mặc định · kéo hết sang phải: đóng"></div>
+    $('detail').innerHTML = `<div class="dp">${PANEL_RESIZE}
       <header class="dp-head" id="dpHead"></header>
       <nav class="dp-tabs" id="dpTabs" role="tablist"></nav>
       <div class="dp-body" id="dpBody"></div></div>`;
@@ -1264,17 +1445,14 @@ function panelHeader(n, d) {
   const more = tools.more ? `<div class="dp-more-wrap"><button class="tool icon" data-more aria-expanded="${state.moreOpen === n.id}" title="Thêm hành động">${svgI('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</button>
     ${state.moreOpen === n.id ? `<div class="dp-menu" role="menu">${tools.more}</div>` : ''}</div>` : '';
   const bar = logs + tools.main + more;
-  return `
+  return `${panelBackButton()}
     <div class="dp-top">
       <div class="tile" style="--c:${n.missing ? 'var(--error)' : k.color}">${icon(iconKind(n))}</div>
       <div class="dp-id">
         <div class="dp-kind">${esc(n.kind)}${n.group ? `<span class="grp">${esc(n.group)}</span>` : ''}<span class="ns">${n.namespace ? svgI('<path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4M3 17l9 4 9-4"/>') + esc(n.namespace) : 'cluster-scoped'}</span></div>
         <h2 title="${esc(n.name)}">${esc(n.name)}<button class="copy" data-copyname="${esc(n.name)}" title="Sao chép tên">${svgI('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')}</button></h2>
       </div>
-      <button class="icon-btn sm" id="dpMode" title="${panelModeTitle()}" aria-pressed="${panelMode() === 'overlay'}">${svgI(panelModeIcon())}</button>
-      <button class="icon-btn sm" id="dpWide" title="${panelIsWide() ? 'Thu hẹp panel' : 'Mở rộng panel'}" aria-pressed="${panelIsWide()}">${svgI(panelIsWide()
-        ? '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>' : '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')}</button>
-      <button class="icon-btn sm" id="dclose" title="Đóng (Esc)">${svgI('<path d="M6 6l12 12M18 6L6 18"/>')}</button>
+      ${panelButtons()}
     </div>
     <div class="dp-status">
       <span class="pill h" style="--c:${hvar(n.health)}"><i></i>${esc(n.status || n.health)}</span>
@@ -1285,7 +1463,7 @@ function panelHeader(n, d) {
     ${typeof actionExtras === 'function' ? actionExtras(n) : ''}`;
 }
 
-const fmtTime = ts => { const t = new Date(ts); return isNaN(t) ? String(ts ?? '') : t.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'medium' }); };
+const fmtTime = ts => { const t = new Date(ts); return isNaN(t) ? String(ts ?? '') : t.toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'medium' }); };
 
 function reasonBox(n) {
   if (!n.reason && !n.missing) return '';
@@ -1311,10 +1489,12 @@ const HIDDEN_FACTS = { Node: ['kubelet'], Role: ['rules'], ClusterRole: ['rules'
 const TIME_FACTS = new Set(['lastSchedule', 'lastSuccess', 'completed']);
 const MONO_FACTS = new Set(['podIP', 'clusterIP', 'images', 'image', 'internalIP', 'kubelet', 'storageClass', 'request', 'capacity', 'ports', 'selector', 'hosts', 'address', 'endpoints', 'schedule', 'node', 'cpu', 'memory']);
 
+/* ⓘ explanation of a panel label (fielddocs.js), for the kind being shown */
+const hint = label => (typeof fieldHint === 'function' ? fieldHint(label, state.docKind) : '');
 /* a property table: label column + value column, one row per fact */
 function kv(rows) {
   const r = rows.filter(Boolean);
-  return r.length ? `<div class="props">${r.map(([k, v, cls = '']) => `<div class="p-k">${esc(k)}</div><div class="p-v ${cls}">${v}</div>`).join('')}</div>` : '';
+  return r.length ? `<div class="props">${r.map(([k, v, cls = '']) => `<div class="p-k">${esc(k)}${hint(k)}</div><div class="p-v ${cls}">${v}</div>`).join('')}</div>` : '';
 }
 
 function factsGrid(n, skip = []) {
@@ -1351,28 +1531,28 @@ const condClass = c => c.status === 'Unknown' ? 'unk' : (c.status === 'True') !=
  */
 const COND_INFO = {
   PodScheduled: ['Đã được xếp lên một node', 'Chưa xếp được lên node nào (thiếu tài nguyên, taint, affinity…)'],
-  PodReadyToStartContainers: ['Sandbox và mạng của pod đã sẵn sàng', 'Chưa tạo xong sandbox / mạng cho pod'],
+  PodReadyToStartContainers: ['Sandbox, mạng và volume của pod đã sẵn sàng', 'Chưa tạo xong sandbox / mạng / volume cho pod'],
   Initialized: ['Mọi init container đã chạy xong', 'Còn init container chưa chạy xong hoặc bị lỗi'],
   ContainersReady: ['Mọi container đều đã ready', 'Có container chưa ready (đang khởi động, crash, readiness probe lỗi)'],
-  Ready: ['Pod nhận được traffic từ Service', 'Pod chưa ready nên bị loại khỏi endpoint của Service'],
-  DisruptionTarget: ['Pod sắp bị xoá (eviction, preemption, node drain…)', 'Không bị đánh dấu xoá'],
-  Available: ['Đủ số replica tối thiểu đang chạy', 'Không đủ replica sẵn sàng (minAvailable / maxUnavailable)'],
-  Progressing: ['Rollout đang tiến triển hoặc đã xong', 'Rollout bị kẹt quá progressDeadlineSeconds'],
+  Ready: ['Pod nhận được traffic từ Service', 'Pod chưa ready (container chưa ready hoặc readinessGates chưa đạt) nên bị loại khỏi endpoint của Service'],
+  DisruptionTarget: ['Pod sắp bị dừng do gián đoạn (preemption, eviction/drain, garbage-collection…)', 'Không bị đánh dấu xoá'],
+  Available: ['Đủ số pod available tối thiểu (replicas − maxUnavailable)', 'Chưa đủ số pod available tối thiểu (replicas − maxUnavailable)'],
+  Progressing: ['Rollout đang tiến triển hoặc đã xong', 'Rollout bị kẹt quá progressDeadlineSeconds (mặc định 600s) hoặc không tạo được ReplicaSet'],
   ReplicaFailure: ['Không tạo được pod (quota, admission webhook, lỗi spec…)', 'Tạo pod bình thường'],
-  Complete: ['Job đã chạy xong thành công', 'Job chưa hoàn thành'],
-  Failed: ['Job thất bại (vượt backoffLimit hoặc activeDeadlineSeconds)', 'Job chưa thất bại'],
-  SuccessCriteriaMet: ['Đã đạt điều kiện thành công của Job', 'Chưa đạt điều kiện thành công'],
-  FailureTarget: ['Job đang được đánh dấu thất bại', 'Không bị đánh dấu thất bại'],
+  Complete: ['Job đã chạy xong thành công (đủ completions hoặc đạt successPolicy)', 'Job chưa hoàn thành'],
+  Failed: ['Job thất bại (vượt backoffLimit / activeDeadlineSeconds, hoặc khớp podFailurePolicy FailJob…)', 'Job chưa thất bại'],
+  SuccessCriteriaMet: ['Job đã đạt điều kiện thành công, đang dừng các pod còn lại trước khi Complete', 'Chưa đạt điều kiện thành công'],
+  FailureTarget: ['Job đã đạt điều kiện thất bại, đang dừng các pod trước khi chuyển Failed', 'Không bị đánh dấu thất bại'],
   Suspended: ['Job đang tạm dừng (spec.suspend)', 'Job không bị tạm dừng'],
-  MemoryPressure: ['Node đang thiếu memory, kubelet có thể evict pod', 'Node đủ memory'],
-  DiskPressure: ['Node đang thiếu dung lượng đĩa', 'Node đủ dung lượng đĩa'],
-  PIDPressure: ['Node sắp hết số tiến trình (PID)', 'Node đủ PID'],
+  MemoryPressure: ['Node thiếu RAM (memory.available dưới ngưỡng eviction, mặc định 100Mi): kubelet có thể evict pod, không nhận pod BestEffort mới', 'Node đủ memory'],
+  DiskPressure: ['Node thiếu dung lượng đĩa / inode (mặc định nodefs < 10%, imagefs < 15%, inode < 5%): kubelet dọn image rồi evict pod, không nhận pod mới', 'Node đủ dung lượng đĩa'],
+  PIDPressure: ['Node có quá nhiều tiến trình, sắp hết PID: kubelet có thể evict pod', 'Node đủ PID'],
   NetworkUnavailable: ['Mạng của node chưa được cấu hình đúng', 'Mạng của node bình thường'],
-  AbleToScale: ['HPA đọc và đổi được số replica', 'HPA không đổi được số replica'],
-  ScalingActive: ['HPA tính được số replica từ metrics', 'HPA không lấy được metrics nên không tự scale'],
-  ScalingLimited: ['Số replica mong muốn bị chặn bởi min/maxReplicas', 'Không bị giới hạn bởi min/max'],
+  AbleToScale: ['HPA đọc và đổi được số replica', 'HPA không đọc/đổi được scale của workload, hoặc đang chờ (backoff) giữa hai lần scale'],
+  ScalingActive: ['HPA tính được số replica từ metrics', 'HPA không tự scale: thường do không lấy được metrics, hoặc workload đang ở 0 replica'],
+  ScalingLimited: ['Số replica mong muốn bị chặn bởi minReplicas/maxReplicas — cân nhắc nới giới hạn', 'Không bị giới hạn bởi min/max'],
   Resizing: ['Volume đang được mở rộng', 'Không đang mở rộng'],
-  FileSystemResizePending: ['Đã mở rộng volume, chờ pod mount lại để resize filesystem', 'Không chờ resize filesystem'],
+  FileSystemResizePending: ['Đã mở rộng volume, chờ kubelet resize filesystem (khi pod dùng PVC khởi động, hoặc online nếu hỗ trợ)', 'Không chờ resize filesystem'],
   Established: ['CRD đã được API server phục vụ', 'CRD chưa được phục vụ'],
   NamesAccepted: ['Tên resource của CRD không bị trùng', 'Tên resource bị trùng với CRD khác'],
   Accepted: ['Đã được controller chấp nhận', 'Bị từ chối, hoặc chưa có controller nào xử lý'],
@@ -1384,26 +1564,29 @@ const COND_INFO = {
 // same condition type, different meaning depending on the kind
 const COND_INFO_KIND = {
   APIService: { Available: ['API server gọi được tới service của API này', 'API không dùng được: kubectl top / HPA / discovery có thể lỗi'] },
-  CertificateSigningRequest: { Failed: ['Ký chứng chỉ thất bại', 'Không lỗi'] },
+  CertificateSigningRequest: { Failed: ['Signer không cấp được chứng chỉ', 'Không lỗi'] },
+  Node: { Ready: ['Node khoẻ, sẵn sàng nhận pod', 'Node không khoẻ, không nhận pod (taint not-ready; pod bị dời đi sau ~5 phút)'] },
 };
 // reasons that say more than the generic sentence
 const REASON_INFO = {
   NewReplicaSetAvailable: 'Rollout đã hoàn tất, ReplicaSet mới đã sẵn sàng',
   ReplicaSetUpdated: 'Đang rollout ReplicaSet mới',
-  FoundNewReplicaSet: 'Đã tạo ReplicaSet mới, đang rollout',
-  ProgressDeadlineExceeded: 'Rollout bị kẹt quá progressDeadlineSeconds',
+  NewReplicaSetCreated: 'Đã tạo ReplicaSet mới, đang rollout',
+  FoundNewReplicaSet: 'Đã có ReplicaSet mới, đang rollout',
+  ReplicaSetCreateError: 'Không tạo được ReplicaSet mới (quota, webhook, lỗi spec…)',
+  ProgressDeadlineExceeded: 'Rollout bị kẹt quá progressDeadlineSeconds (mặc định 600s); Kubernetes không tự rollback',
   DeploymentPaused: 'Rollout đang tạm dừng',
-  MinimumReplicasAvailable: 'Đủ số replica tối thiểu đang chạy',
-  MinimumReplicasUnavailable: 'Không đủ replica tối thiểu đang chạy',
+  MinimumReplicasAvailable: 'Đủ số pod available tối thiểu (replicas − maxUnavailable)',
+  MinimumReplicasUnavailable: 'Chưa đủ số pod available tối thiểu (replicas − maxUnavailable)',
   ContainersNotReady: 'Có container chưa ready',
   ContainersNotInitialized: 'Init container chưa chạy xong',
   Unschedulable: 'Không có node nào phù hợp để xếp pod',
   PodCompleted: 'Pod đã chạy xong, các container đã dừng',
-  BackoffLimitExceeded: 'Job thất bại quá số lần cho phép (backoffLimit)',
-  DeadlineExceeded: 'Job chạy quá activeDeadlineSeconds',
+  BackoffLimitExceeded: 'Số pod thất bại vượt backoffLimit (mặc định 6)',
+  DeadlineExceeded: 'Job chạy quá activeDeadlineSeconds, các pod đang chạy đã bị dừng',
   KubeletReady: 'Kubelet đang chạy bình thường',
   KubeletNotReady: 'Kubelet chưa sẵn sàng (runtime, mạng hoặc PLEG lỗi)',
-  NodeStatusUnknown: 'Mất liên lạc với kubelet của node',
+  NodeStatusUnknown: 'Kubelet ngừng báo trạng thái quá node-monitor-grace-period (mặc định 50s)',
 };
 const COND_ORDER = ['PodScheduled', 'PodReadyToStartContainers', 'Initialized', 'ContainersReady', 'Ready',
   'Available', 'Progressing', 'ReplicaFailure', 'SuccessCriteriaMet', 'Complete', 'FailureTarget', 'Failed', 'Suspended',
@@ -1458,6 +1641,7 @@ function overviewTab(n, d) {
   if (n.missing) return wrap(html);
   if (!d) return wrap(html + usage + `<div class="dp-loading"><div class="spinner"></div>Đang tải chi tiết…</div>`);
   if (d.error) return wrap(html + usage + `<p class="muted">Không tải được chi tiết: ${esc(d.error)}</p>`);
+  html += portsBlock(n, d);
   if (d.conditions && d.conditions.length) html += conditionsBlock(d.conditions, n.kind);
   if (d.endpoints) html += endpointsBlock(n, d.endpoints);
   // kind-specific tables from the server: webhook rules, routes, listeners, CEL validations, limit ranges…
@@ -1484,8 +1668,8 @@ function overviewTab(n, d) {
   html += block('Metadata', null,
     kv([n.created && ['Tạo lúc', `${esc(fmtTime(n.created))} <span class="dim">· ${esc(age(n.created))} trước</span>`],
         n.group && ['API group', esc(n.group), 'mono']])
-    + (labels.length ? `<div class="sub-h">Labels <span class="cnt">${labels.length}</span></div>${pairs(labels)}` : '')
-    + (ann.length ? `<details class="ann"><summary class="sub-h">Annotations <span class="cnt">${ann.length}</span></summary>${pairs(ann)}</details>` : ''));
+    + (labels.length ? `<div class="sub-h">Labels${hint('Labels')} <span class="cnt">${labels.length}</span></div>${pairs(labels)}` : '')
+    + (ann.length ? `<details class="ann"><summary class="sub-h">Annotations${hint('Annotations')} <span class="cnt">${ann.length}</span></summary>${pairs(ann)}</details>` : ''));
   return wrap(html);
 }
 
@@ -1516,8 +1700,63 @@ function endpointsBlock(n, eps) {
     `<span class="${ready === eps.length ? 'ok-n' : ready ? 'bad-n' : 'bad-n'}">${ready}/${eps.length} sẵn sàng</span>`);
 }
 
+/*
+ * Ports: what the containers declare (containerPort: documentation only, nothing enforces it) and, for a running pod,
+ * what really listens: on request, the server reads the kernel socket tables inside the pod (/api/actions/ports).
+ * That shows undeclared ports, declared ones nothing listens on, and ports bound to localhost only (unreachable
+ * from a Service or another pod).
+ */
+state.portScan = new Map(); // pod id → { loading } | { scan } | { error }
+function portsBlock(n, d) {
+  const declared = (d.containers || []).filter(c => !c.init).flatMap(c => (c.ports || []).map(p => {
+    const m = /^(?:(\S+) )?(\d+)\/(\w+)$/.exec(p);
+    return m && { container: c.name, name: m[1] || '', port: +m[2], protocol: m[3] };
+  }).filter(Boolean));
+  const isPod = n.kind === 'Pod', s = isPod ? state.portScan.get(n.id) : null;
+  const canScan = isPod && state.writeEnabled && /^Running/.test(n.status || '');
+  if (!declared.length && !canScan && !s?.scan) return '';
+  const listen = s?.scan?.listening || null;
+  const at = (port, proto) => (listen || []).filter(l => l.port === port && l.protocol === proto);
+  const where = ls => (ls.every(l => l.loopback) ? `<span class="pt-w">chỉ ${esc(ls[0].address)} · từ ngoài pod không vào được</span>`
+    : `<span class="pt-ok">đang nghe</span>${ls.some(l => l.address !== '*' && !l.loopback) ? ` <span class="dim">${esc(ls.map(l => l.address).join(', '))}</span>` : ''}`);
+  const rows = declared.map(p => {
+    const ls = at(p.port, p.protocol);
+    return [`${p.port}/${p.protocol}`, `${p.name ? `<b>${esc(p.name)}</b> · ` : ''}container ${esc(p.container)}`,
+      !listen ? '<span class="dim">—</span>' : ls.length ? where(ls) : '<span class="pt-w">không có gì nghe</span>'];
+  });
+  if (listen) {
+    const seen = new Set();
+    listen.filter(l => !declared.some(p => p.port === l.port && p.protocol === l.protocol)).forEach(l => {
+      const k = l.protocol + '/' + l.port; if (seen.has(k)) return; seen.add(k);
+      rows.push([`${l.port}/${l.protocol}`, '<span class="dim">không khai báo</span>', where(at(l.port, l.protocol))]);
+    });
+  }
+  const btn = canScan ? `<button class="linkbtn" data-portscan ${s?.loading ? 'disabled' : ''}>${s?.loading ? 'Đang kiểm tra…' : listen ? 'Kiểm tra lại' : 'Kiểm tra port đang nghe'}</button>` : '';
+  const debugBtn = canScan && s?.scan?.noCat ? ` <button class="linkbtn" data-portscan-debug>Đọc bằng container debug…</button>` : '';
+  const note = s?.error || s?.scan?.error ? `<p class="pt-err">${esc(s.error || s.scan.error)}${debugBtn}</p>`
+    : listen ? `<p class="dim pt-note">Đọc lúc ${esc(fmtTime(s.at))} ${/^kubemap-ports-/.test(s.scan.container) ? 'bằng container debug' : 'trong container'} ${esc(s.scan.container)} (mọi container của pod chung một mạng).</p>` : '';
+  const table = rows.length ? `<div class="card flush"><table class="tbl xtbl pt-t"><thead><tr><th>Port</th><th>Khai báo</th><th>Đang nghe</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="k mono">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="dp-empty-tab">${listen ? 'Không có port nào đang nghe' : 'Container không khai báo port nào'}</div>`;
+  return block('Ports', rows.length || null, table + note, btn);
+}
+async function scanPorts(n, debug = false) {
+  if (debug) {
+    const ok = await confirmAction({ title: `Thêm container debug vào pod ${n.name}`, ns: n.namespace, confirmLabel: 'Thêm và đọc port',
+      body: `<p>Image của pod không có lệnh <code>cat</code>, nên Kubemap sẽ thêm một <b>ephemeral container</b> (busybox, chạy không phải root,
+        không đặc quyền) dùng chung mạng với pod: nó đọc bảng socket một lần rồi thoát.</p>
+        <p><b>Không gỡ được:</b> container này nằm lại trong <code>spec.ephemeralContainers</code> của pod (ở trạng thái đã kết thúc) cho tới
+        khi pod bị xoá. Pod không bị khởi động lại.</p>` });
+    if (!ok) return;
+  }
+  state.portScan.set(n.id, { loading: true }); refreshPanel();
+  try { state.portScan.set(n.id, { scan: await api('POST', `ports${debug ? '?debug=true' : ''}`, { kind: 'Pod', namespace: n.namespace, name: n.name }), at: new Date().toISOString() }); }
+  catch (e) { state.portScan.set(n.id, { error: e.message }); }
+  refreshPanel();
+}
+
 function block(title, count, body, aside = '', cls = '') {
-  return `<section class="blk ${cls}"><h3>${esc(title)}${count != null ? `<span class="cnt">${count}</span>` : ''}${aside ? `<span class="aside">${aside}</span>` : ''}</h3>${body}</section>`;
+  return `<section class="blk ${cls}"><h3>${esc(title)}${hint(title)}${count != null ? `<span class="cnt">${count}</span>` : ''}${aside ? `<span class="aside">${aside}</span>` : ''}</h3>${body}</section>`;
 }
 
 function containerCard(c) {
@@ -1692,24 +1931,22 @@ function loadDetails(n) {
       if (!r.ok) throw new Error(body.error || r.statusText);
       const changed = JSON.stringify(body) !== JSON.stringify(state.details.id === id ? state.details.data : null);
       state.details = { id, at: Date.now(), data: body };
-      if (state.selected === id && changed) {
-        const raw = state.graph.nodes.find(x => x.id === id);
-        if (raw) showDetailRaw(raw, true);
-      }
+      if (state.selected === id && changed) { const raw = selNode(); if (raw) showDetailRaw(raw, true); }
     } catch (e) {
       state.details = { id, at: Date.now(), data: { error: e.message } };
+      if (state.selected === id) { const raw = selNode(); if (raw) showDetailRaw(raw, true); } // show the error, not an endless spinner
     }
   }, state.details.id === n.id ? 0 : 50);
 }
 
 /* tabs, panel width, YAML tab buttons */
-const closeMore = () => { if (!state.moreOpen) return; state.moreOpen = null; const n = state.graph.nodes.find(x => x.id === state.selected); if (n) patch('dpHead', panelHeader(n, state.details.id === n.id ? state.details.data : null)); };
+const closeMore = () => { if (!state.moreOpen) return; state.moreOpen = null; const n = selNode(); if (n) patch('dpHead', panelHeader(n, state.details.id === n.id ? state.details.data : null)); };
 document.addEventListener('pointerdown', e => { if (state.moreOpen && !e.target.closest('.dp-more-wrap')) closeMore(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.moreOpen) { e.stopPropagation(); closeMore(); } }, true);
 $('detail').addEventListener('click', e => {
   if (e.target.closest('[data-more]')) {
     state.moreOpen = state.moreOpen === state.selected ? null : state.selected;
-    const n = state.graph.nodes.find(x => x.id === state.selected);
+    const n = selNode();
     if (n) patch('dpHead', panelHeader(n, state.details.id === n.id ? state.details.data : null));
     const menu = document.querySelector('.dp-menu'); // keep it inside the panel: open to the right when there is no room on the left
     if (menu && menu.getBoundingClientRect().left < $('detail').getBoundingClientRect().left + 8) { menu.style.right = 'auto'; menu.style.left = '0'; }
@@ -1718,7 +1955,7 @@ $('detail').addEventListener('click', e => {
   if (e.target.closest('.dp-menu .mi')) setTimeout(closeMore); // after the item's own handler ran
   if (e.target.closest('[data-cond-toggle]')) {
     state.condOpen = !state.condOpen; store.set('condOpen', state.condOpen ? '1' : '0');
-    const n = state.graph.nodes.find(x => x.id === state.selected); if (n) showDetailRaw(n, true);
+    const n = selNode(); if (n) showDetailRaw(n, true);
     $('detail').querySelector('[data-cond-toggle]')?.focus({ preventScroll: true });
     return;
   }
@@ -1727,7 +1964,7 @@ $('detail').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]');
   if (t) {
     state.tab = t.dataset.tab; store.set('tab', state.tab);
-    const n = state.graph.nodes.find(x => x.id === state.selected);
+    const n = selNode();
     if (n) { $('dpBody').dataset.key = ''; $('dpBody').dataset.html = ''; $('dpBody').scrollTop = 0; showDetailRaw(n, true); }
     return;
   }
@@ -1735,14 +1972,14 @@ $('detail').addEventListener('click', e => {
   if (e.target.closest('#dpMode')) { togglePanelMode(); return; }
   const dsc = e.target.closest('[data-desc]');
   if (dsc) {
-    if (dsc.dataset.desc === 'reload') { const n = state.graph.nodes.find(x => x.id === state.selected); if (n) renderDescribeTab(n, false); }
+    if (dsc.dataset.desc === 'reload') { const n = selNode(); if (n) renderDescribeTab(n, false); }
     if (dsc.dataset.desc === 'copy' && $('descText')?.dataset.raw) navigator.clipboard?.writeText($('descText').dataset.raw).then(() => typeof toast === 'function' && toast('Đã sao chép'));
     return;
   }
-  if (e.target.closest('[data-hist=reload]')) { const n = state.graph.nodes.find(x => x.id === state.selected); if (n) { state.history = null; renderHistoryTab(n, false); } return; }
+  if (e.target.closest('[data-hist=reload]')) { const n = selNode(); if (n) { state.history = null; renderHistoryTab(n, false); } return; }
   const y = e.target.closest('[data-yaml]');
-  if (y && y.dataset.yaml === 'reload') { const n = state.graph.nodes.find(x => x.id === state.selected); if (n) renderYamlTab(n, false); }
-  if (y && y.dataset.yaml === 'compare') { const n = state.graph.nodes.find(x => x.id === state.selected); if (n && typeof compareObject === 'function') compareObject(n); }
+  if (y && y.dataset.yaml === 'reload') { const n = selNode(); if (n) renderYamlTab(n, false); }
+  if (y && y.dataset.yaml === 'compare') { const n = selNode(); if (n && typeof compareObject === 'function') compareObject(n); }
   if (y && y.dataset.yaml === 'copy' && state.yamlView) navigator.clipboard?.writeText(state.yamlView.getValue()).then(() => typeof toast === 'function' && toast('Đã sao chép YAML'));
 });
 $('detail').addEventListener('scroll', e => { const t = e.target; if (t.id === 'dpTabs') t.classList.toggle('ovf', t.scrollLeft + t.clientWidth < t.scrollWidth - 2); }, true);
@@ -1809,7 +2046,7 @@ addEventListener('resize', () => applyPanelW(panelW, false));
  * closes the panel, like a drawer. Never on a drag / text selection, nor while a scale or the ⋯ menu is open.
  * (Push mode: the graph's own empty-background tap already closes it.)
  */
-const PANEL_BG = '.app-view, .gv-body, .gv-main, .gv-wrap, .tl-rows, .tl-empty, .hm-body, .hm-main, .hm-list, .hm-detail, .sec-body, .sec-list';
+const PANEL_BG = '.app-view, .gv-body, .gv-main, .gv-wrap, .tl-rows, .tl-empty, .hm-body, .hm-main, .hm-list, .sec-body, .sec-list';
 let panelDown = null;
 // capture phase: runs before the ⋯ menu's own outside-click handler closes it, so we still see it was open
 document.addEventListener('pointerdown', e => { panelDown = { x: e.clientX, y: e.clientY, t: e.target, busy: !!(state.moreOpen || state.scaleOpen) }; }, true);
@@ -1872,7 +2109,7 @@ $('detail').addEventListener('keydown', e => {
 
 /* namespace (group / tile) panel */
 function showNsPanel(ns) {
-  state.selected = null; state.panelNs = ns;
+  state.selected = null; state.panelNs = ns; state.panelHelm = null; state.panelBack = null;
   delete $('detail').dataset.id;
   setPanel(true);
   cy.$(':selected').unselect();
@@ -1883,13 +2120,12 @@ function showNsPanel(ns) {
   const problems = nodes.filter(n => n.health === 'error' || n.health === 'warn').sort((a, b) => (a.health === 'error' ? 0 : 1) - (b.health === 'error' ? 0 : 1));
   const nsNode = state.graph.nodes.find(n => n.kind === 'Namespace' && n.name === ns);
   const a = nsNode && age(nsNode.created);
-  $('detail').innerHTML = `<div class="dp">
-    <div class="dp-resize" id="dpResize" role="separator" aria-orientation="vertical" aria-label="Độ rộng panel" tabindex="0" title="Kéo để đổi độ rộng · nhấp đúp: mặc định · kéo hết sang phải: đóng"></div>
+  $('detail').innerHTML = `<div class="dp">${PANEL_RESIZE}
     <header class="dp-head">
       <div class="dp-top">
         <div class="tile" style="--c:var(--accent)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 3"/></svg></div>
         <div class="dp-id"><div class="dp-kind">Namespace${s.system ? '<span class="ns">hệ thống</span>' : ''}</div><h2>${esc(s.label)}</h2></div>
-        <button class="icon-btn sm" id="dclose" title="Đóng (Esc)">${svgI('<path d="M6 6l12 12M18 6L6 18"/>')}</button>
+        ${panelButtons()}
       </div>
       <div class="dp-status">
         ${s.err ? `<span class="pill h" style="--c:var(--error)"><i></i>${s.err} lỗi</span>` : ''}
@@ -1926,6 +2162,9 @@ function openNs(ns) { $('ns').value = ns; $('ns').dispatchEvent(new Event('chang
 
 $('detail').addEventListener('click', e => {
   if (e.target.closest('#dclose')) { cy.$(':selected').unselect(); clearDetail(); return; }
+  if (e.target.closest('[data-portscan]')) { const n = selNode(); if (n) scanPorts(n); return; }
+  if (e.target.closest('[data-portscan-debug]')) { const n = selNode(); if (n) scanPorts(n, true); return; }
+  if (e.target.closest('[data-panel-back]')) { const b = state.panelBack; state.panelBack = null; b?.go(); return; }
   if (e.target.closest('#openLogs')) { openLogsFor(state.selected); return; }
   const act = e.target.closest('[data-ns-act]');
   if (act) {
@@ -1955,6 +2194,9 @@ cy.on('tap', 'node.card', e => {
 cy.on('tap', 'node.tile', e => { const ns = e.target.data('ns'); expandNs(ns); showNsPanel(ns); });
 cy.on('tap', 'node.group', e => showNsPanel(e.target.data('ns')));
 cy.on('tap', e => { if (e.target === cy) clearDetail(); });
+cy.on('select unselect', 'node.card', () => applyFocus());
+// double-click on the empty canvas: everything back in view
+cy.on('dbltap', e => { if (e.target === cy) cy.animate({ fit: { padding: 40 }, duration: 400, easing: 'ease-in-out-cubic' }); });
 cy.on('dbltap', 'node.card', e => { if (typeof podsFor === 'function' && podsFor(e.target.id()).length) openLogsFor(e.target.id()); });
 cy.on('dbltap', 'node.group', e => { const ns = e.target.data('ns'); if (ns !== CLUSTER) openNs(ns); });
 cy.on('mouseover', 'node.card', e => { state.hovered = e.target.id(); e.target.addClass('hover'); applyFocus(); $('cy').style.cursor = dragMode ? 'grab' : 'pointer'; });
@@ -1977,9 +2219,9 @@ document.querySelectorAll('.hchip[data-h]').forEach(b => b.onclick = () => {
   state.health = state.health === b.dataset.h ? null : b.dataset.h; updateCounts(); applyFocus(); // dims only, never moves the view
 });
 $('q').addEventListener('input', e => { state.query = e.target.value.trim(); applyFocus(); });
-$('zin').onclick = () => cy.animate({ zoom: { level: cy.zoom() * 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }, duration: 150 });
-$('zout').onclick = () => cy.animate({ zoom: { level: cy.zoom() / 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }, duration: 150 });
-$('fit').onclick = () => cy.animate({ fit: { padding: 40 }, duration: 300 });
+$('zin').onclick = () => cy.animate({ zoom: { level: cy.zoom() * 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }, duration: 220, easing: 'ease-out-cubic' });
+$('zout').onclick = () => cy.animate({ zoom: { level: cy.zoom() / 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }, duration: 220, easing: 'ease-out-cubic' });
+$('fit').onclick = () => cy.animate({ fit: { padding: 40 }, duration: 400, easing: 'ease-in-out-cubic' });
 $('relayout').onclick = () => { state.manual.clear(); layout(true, true); };
 let expandArmed = null;
 $('expandAll').onclick = () => {
@@ -1996,9 +2238,12 @@ $('expandAll').onclick = () => {
   new Set(place.values()).forEach(ns => state.expanded.add(ns)); saveExpanded(); render(true);
 };
 $('collapseAll').onclick = () => { state.expanded.clear(); saveExpanded(); render(true); };
+$('langLbl').textContent = LANG === 'en' ? 'EN' : 'VI';
+$('langBtn').title = LANG === 'en' ? 'Tiếng Việt' : 'English';
+$('langBtn').onclick = () => setLang(LANG === 'en' ? 'vi' : 'en');
 $('theme').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('theme', t); applyTheme(t); };
 $('togglePanel').onclick = () => {
-  if ($('main').classList.contains('no-panel')) { if (!state.selected && !state.panelNs) clearDetail(true); setPanel(true); }
+  if ($('main').classList.contains('no-panel')) { if (!state.selected && !state.panelNs && !state.panelHelm) clearDetail(true); setPanel(true); }
   else setPanel(false);
 };
 document.addEventListener('keydown', e => {
@@ -2133,3 +2378,5 @@ fetch('/api/config').then(r => r.json()).then(c => {
 }).catch(() => {});
 clearDetail();
 connect();
+// node widths are measured with the bundled Inter: lay the map out again once it has loaded (first paint may use the fallback)
+document.fonts?.ready.then(() => { if (state.graph) { state.structureKey = ''; render(false); } });

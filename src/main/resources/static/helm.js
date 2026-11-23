@@ -2,8 +2,11 @@
 /*
  * Helm releases (read-only): list of releases in the current namespace (or all), and for the selected one its
  * resources (click to open them), revision history, values (only fetched on request — they can hold passwords),
- * rendered manifest (Secret values masked by the server) and NOTES.
- * Depends on app.js globals: $, esc, state, store, icon, iconKind, kindInfo, currentNs, isAll, showDetailRaw, H; actions.js: toast.
+ * rendered manifest (Secret values masked by the server) and NOTES. The release opens in the app's shared detail panel
+ * (#detail, app.js: same shell, width, push/overlay mode as an object's), with state.panelHelm = its key; a resource
+ * opened from it gets a "←" back to the release.
+ * Depends on app.js globals: $, esc, state, store, icon, iconKind, kindInfo, currentNs, isAll, showDetailRaw, H, svgI,
+ * setPanel, clearDetail, PANEL_RESIZE, panelButtons; actions.js: toast.
  */
 const hm = { open: false, list: [], sel: null, detail: null, tab: store.get('helm.tab') || 'resources', q: '', values: null, valuesAll: false, timer: null,
   health: new Set(), page: 0, size: +(store.get('helm.size') || 50), rows: [], cursor: 0, sort: (() => { try { return JSON.parse(store.get('helm.sort') || 'null') || ['updated', -1]; } catch { return ['updated', -1]; } })() };
@@ -23,7 +26,6 @@ $('helm').innerHTML = `
   </div>
   <div class="hm-body" id="hmBody">
     <div class="hm-list" id="hmList" tabindex="0" aria-label="Release"></div>
-    <div class="hm-detail" id="hmDetail" role="complementary" aria-label="Chi tiết release" hidden></div>
   </div>
   <div class="gv-foot"><kbd>j</kbd>/<kbd>k</kbd> di chuyển · <kbd>Enter</kbd> mở chi tiết · <kbd>[</kbd>/<kbd>]</kbd> trang · <kbd>Esc</kbd> đóng chi tiết</div>`;
 
@@ -98,12 +100,24 @@ function renderHelmList() {
       <td class="num opt">${r.revision}</td><td class="num age" title="${esc(r.updated || '')}"><span class="av">${hmAgo(r.updated) || '—'}</span></td></tr>`; }).join('')}</tbody></table>`;
 }
 
-function renderHelmDetail() {
-  const d = hm.detail;
-  $('hmBody').classList.toggle('has-detail', !!hm.sel);
-  $('hmDetail').hidden = !hm.sel;
-  if (!hm.sel) { $('hmDetail').innerHTML = ''; return; }
-  if (!d) { $('hmDetail').innerHTML = `<div class="tl-empty"><span class="spinner"></span></div>`; return; }
+/* the release in the shared panel: identity header (+ status, Uninstall), tabs, body; nothing when the panel shows another thing */
+const hmHead = (name, ns, extra = '') => `<header class="dp-head">
+    <div class="dp-top">
+      <div class="tile" style="--c:#4c8dff">${HELM_ICON()}</div>
+      <div class="dp-id"><div class="dp-kind">Helm release<span class="ns">${svgI('<path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4M3 17l9 4 9-4"/>')}${esc(ns)}</span></div>
+        <h2 title="${esc(name)}">${esc(name)}<button class="copy" data-copyname="${esc(name)}" title="Sao chép tên">${svgI('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')}</button></h2></div>
+      ${panelButtons()}
+    </div>${extra}</header>`;
+function helmPanel(inner) {
+  const el = $('detail'), same = el.dataset.id === 'helm:' + hm.sel, top = same ? $('dpBody')?.scrollTop : 0;
+  el.dataset.id = 'helm:' + hm.sel;
+  el.innerHTML = `<div class="dp">${PANEL_RESIZE}${inner}</div>`;
+  if (top && $('dpBody')) $('dpBody').scrollTop = top; // live refresh keeps the scroll position
+}
+function renderHelmDetail(error) {
+  if (!hm.sel || state.panelHelm !== hm.sel) return;
+  const d = hm.detail, [ns, ...rest] = hm.sel.split('/');
+  if (error || !d) { helmPanel(hmHead(rest.join('/'), ns) + `<div class="dp-body" id="dpBody"><div class="tl-empty">${error ? esc(error) : '<span class="spinner"></span>'}</div></div>`); return; }
   const s = d.summary;
   const tabs = [['resources', 'Tài nguyên', d.resources.length], ['history', 'Lịch sử', d.history.length], ['values', 'Values'], ['manifest', 'Manifest'], ['notes', 'Notes']];
   const body = {
@@ -116,7 +130,7 @@ function renderHelmDetail() {
           : r.exists === null ? `<span class="muted">không theo dõi</span>` : '';
         return `<button class="hm-r" data-res="${esc(r.id)}" ${r.exists === false ? 'disabled' : ''}>
           <span class="k" style="--c:${kindInfo({ kind: r.kind }).color}">${icon(iconKind({ kind: r.kind }))}</span>
-          <span class="kd">${esc(r.kind)}</span><span class="nm">${esc(r.name)}</span>${r.namespace && r.namespace !== s.namespace ? `<span class="muted">${esc(r.namespace)}</span>` : ''}
+          <span class="nm"><small class="kd">${esc(r.kind)}${r.namespace && r.namespace !== s.namespace ? ` · ${esc(r.namespace)}` : ''}</small>${esc(r.name)}</span>
           <span class="st">${st}</span></button>`;
       }).join('')}</div>`;
     },
@@ -138,22 +152,21 @@ function renderHelmDetail() {
     notes: () => d.notes ? `<pre class="hm-pre">${esc(d.notes)}</pre>` : `<div class="tl-empty">Chart không có NOTES.txt.</div>`,
   };
   if (!tabs.some(t => t[0] === hm.tab)) hm.tab = 'resources';
-  $('hmDetail').innerHTML = `
-    <header class="hm-head">
-      <span class="hm-logo big">${HELM_ICON()}</span>
-      <div style="min-width:0"><div class="kind">Helm release · ${esc(s.namespace)}</div><h2>${esc(s.name)}</h2></div>
-      ${statusPill(s.status)}
-      ${hm.canWrite ? `<button class="btn sm danger-outline" id="hmUninstall">Uninstall</button>` : ''}
-      <button class="icon-btn sm" id="hmDClose" title="Đóng (Esc)" aria-label="Đóng chi tiết"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </header>
+  helmPanel(hmHead(s.name, s.namespace, `
+    <div class="dp-status">
+      <span class="pill h" style="--c:var(--${H(HM_STATUS(s.status))})"><i></i>${esc(s.status || '?')}</span>
+      <span class="meta" title="Cập nhật ${esc(s.updated || '')}">${svgI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}${hmAgo(s.updated)}</span>
+    </div>
+    ${hm.canWrite ? `<div class="dp-tools"><button class="tool danger" id="hmUninstall">${svgI('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}Uninstall</button></div>` : ''}`)
+    + `<nav class="dp-tabs" id="dpTabs" role="tablist">${tabs.map(([id, label, n]) => `<button role="tab" class="dp-tab ${hm.tab === id ? 'on' : ''}" data-htab="${id}" aria-selected="${hm.tab === id}">${label}${n != null ? `<span class="cnt">${n}</span>` : ''}</button>`).join('')}</nav>
+    <div class="dp-body" id="dpBody">
     <div class="hm-facts">
       <span><i>Chart</i>${esc(s.chart)}-${esc(s.chartVersion)}</span>${s.appVersion ? `<span><i>App</i>${esc(s.appVersion)}</span>` : ''}
       <span><i>Revision</i>${s.revision}</span><span><i>Cập nhật</i>${hmAgo(s.updated)} trước</span>
       ${d.firstDeployed ? `<span><i>Cài lần đầu</i>${hmAgo(d.firstDeployed)} trước</span>` : ''}<span><i>Lưu trong</i>${esc(s.storage)}</span>
     </div>
     ${s.description ? `<p class="hm-desc">${esc(s.description)}</p>` : ''}
-    <nav class="tabs hm-tabs" role="tablist">${tabs.map(([id, label, n]) => `<button role="tab" data-htab="${id}" class="${hm.tab === id ? 'on' : ''}" aria-selected="${hm.tab === id}">${label}${n != null ? ` <span class="n">${n}</span>` : ''}</button>`).join('')}</nav>
-    <div class="hm-tab">${body[hm.tab]()}</div>`;
+    <div class="hm-tab">${body[hm.tab]()}</div></div>`);
   const rev = $('hmRev'); if (rev && hm.valuesRev) rev.value = hm.valuesRev;
 }
 
@@ -162,20 +175,21 @@ async function loadHelm() {
     const r = await fetch('/api/helm/releases?namespace=' + encodeURIComponent(currentNs()));
     if (!r.ok) throw new Error(r.statusText);
     hm.list = (await r.json()).filter(nsKeep);
-    if (hm.sel && !hm.list.some(x => hmKey(x) === hm.sel)) { hm.sel = null; hm.detail = null; } // uninstalled / other namespace
+    if (hm.sel && !hm.list.some(x => hmKey(x) === hm.sel)) helmSelect(null); // uninstalled / other namespace
     renderHelmList();
     if (typeof renderGrid === 'function') renderGrid(); // release count in the left menu
-    if (hm.sel) await loadHelmDetail(false); else renderHelmDetail();
+    if (hm.sel && state.panelHelm === hm.sel) await loadHelmDetail(false);
   } catch (e) {
     $('hmList').innerHTML = `<div class="tl-empty">Không tải được danh sách release: ${esc(e.message)}</div>`;
   }
 }
 
 async function loadHelmDetail(reset) {
-  const [ns, ...rest] = hm.sel.split('/');
+  const key = hm.sel, [ns, ...rest] = key.split('/');
   const r = await fetch(`/api/helm/release?namespace=${encodeURIComponent(ns)}&name=${encodeURIComponent(rest.join('/'))}`);
   const d = await r.json().catch(() => null);
-  if (!r.ok || !d) { $('hmDetail').innerHTML = `<div class="tl-empty">${esc(d?.error || 'Không tải được release')}</div>`; return; }
+  if (hm.sel !== key) return; // another release was picked meanwhile
+  if (!r.ok || !d) { renderHelmDetail(d?.error || 'Không tải được release'); return; }
   if (reset) { hm.values = null; hm.valuesRev = null; }
   // live refresh: keep the panel as is unless something changed (keeps scroll and text selection)
   if (!reset && JSON.stringify(d) === JSON.stringify(hm.detail)) return;
@@ -221,7 +235,7 @@ async function helmUninstall() {
     body: `<p>Chạy <code>helm uninstall ${esc(s.name)} -n ${esc(s.namespace)}</code>: xoá <b>${hm.detail.resources.length}</b> tài nguyên của release (trừ những gì chart đánh dấu giữ lại, ví dụ CRD hay PVC có <code>helm.sh/resource-policy: keep</code>).</p>
       <label class="restart"><input type="checkbox" name="keepHistory"> Giữ lịch sử (<code>--keep-history</code>) để còn rollback được</label>` });
   if (!res) return;
-  try { const r = await api('POST', 'helm/uninstall', { namespace: s.namespace, name: s.name, keepHistory: !!res.keepHistory }); toast(r.message); hm.sel = null; hm.detail = null; renderHelmDetail(); loadHelm(); }
+  try { const r = await api('POST', 'helm/uninstall', { namespace: s.namespace, name: s.name, keepHistory: !!res.keepHistory }); toast(r.message); helmSelect(null); loadHelm(); }
   catch (e) { toast(e.message, 'err'); }
 }
 
@@ -235,6 +249,7 @@ function setHelm(open) {
   if (open) u.searchParams.set('view', 'helm'); else if (u.searchParams.get('view') === 'helm') u.searchParams.delete('view');
   history.replaceState(null, '', u);
   clearInterval(hm.timer);
+  if (!open && hm.sel) helmSelect(null); // leaving Helm closes its release panel
   if (open) { helmAvailability(); loadHelm(); hm.timer = setInterval(loadHelm, 10000); }
 }
 
@@ -244,18 +259,33 @@ $('hmClose').onclick = () => backToDefault();
 $('hmQ').addEventListener('input', e => { hm.q = e.target.value.trim(); hm.page = 0; hm.cursor = 0; renderHelmList(); });
 $('hmSize').addEventListener('change', e => { hm.size = +e.target.value; store.set('helm.size', String(hm.size)); hm.page = 0; hm.followSel = true; renderHelmList(); });
 
-/* select a release (null closes the detail panel); the detail loads on the right of the table */
+/* select a release and show it in the shared panel (null: close it) */
 async function helmSelect(key) {
-  if (hm.sel === key) return;
+  if (hm.sel === key && (!key || state.panelHelm === key)) return;
+  const had = state.panelHelm;
   hm.sel = key; hm.detail = null;
-  renderHelmList(); renderHelmDetail();
-  if (key) await loadHelmDetail(true);
+  renderHelmList();
+  if (!key) { if (had || state.panelBack) clearDetail(); return; } // also a resource opened from the release
+  openHelmPanel();
+  await loadHelmDetail(true);
+}
+function openHelmPanel() {
+  state.selected = null; state.panelNs = null; state.panelBack = null; state.panelHelm = hm.sel;
+  if (typeof cy !== 'undefined') cy.$(':selected').unselect();
+  setPanel(true);
+  renderHelmDetail();
+}
+/* the panel was closed from its side (×, Esc, background click, or another release / object replaced it and was closed) */
+function helmPanelClosed() {
+  if (!hm.sel) return;
+  hm.sel = null; hm.detail = null;
+  if (hm.open) renderHelmList();
 }
 /* keyboard, as the grid: j/k move (the open panel follows), Enter opens, [ ] page, Esc closes the panel */
 document.addEventListener('keydown', e => {
   if (!hm.open || e.ctrlKey || e.metaKey || e.altKey || !$('modal').hidden) return;
   const ae = document.activeElement;
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(ae?.tagName) || ae?.isContentEditable || ae?.closest?.('#detail, #hmDetail button, #hmDetail summary')) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(ae?.tagName) || ae?.isContentEditable || ae?.closest?.('#detail')) return;
   const move = d => { if (!hm.rows.length) return; hm.cursor = Math.max(0, Math.min(hm.rows.length - 1, hm.cursor + d));
     if (hm.sel) helmSelect(hmKey(hm.rows[hm.cursor])); else renderHelmList();
     $('hmList').querySelector('tr.cur')?.scrollIntoView({ block: 'nearest' }); };
@@ -273,11 +303,14 @@ $('helm').addEventListener('click', async e => {
   if (e.target.closest('[data-hclear]')) { hm.q = ''; $('hmQ').value = ''; hm.health.clear(); renderHelmList(); return; }
   const pg = e.target.closest('[data-hpage]');
   if (pg) { hm.page = +pg.dataset.hpage; hm.cursor = 0; renderHelmList(); return; }
-  if (e.target.closest('#hmDClose')) { helmSelect(null); $('hmList').focus(); return; }
   const it = e.target.closest('#hmList tr[data-key]');
   if (it) { hm.cursor = hm.rows.findIndex(r => hmKey(r) === it.dataset.key); helmSelect(it.dataset.key); return; }
+});
+/* the release's own controls, in the shared panel */
+$('detail').addEventListener('click', async e => {
+  if (!state.panelHelm || !hm.detail) return;
   const t = e.target.closest('[data-htab]');
-  if (t) { hm.tab = t.dataset.htab; store.set('helm.tab', hm.tab); renderHelmDetail(); return; }
+  if (t) { hm.tab = t.dataset.htab; store.set('helm.tab', hm.tab); renderHelmDetail(); if ($('dpBody')) $('dpBody').scrollTop = 0; return; }
   if (e.target.closest('#hmShowValues')) { loadValues(); return; }
   const rb = e.target.closest('[data-rollback]');
   if (rb) { helmRollback(+rb.dataset.rollback); return; }
@@ -295,11 +328,12 @@ $('helm').addEventListener('click', async e => {
   if (res) {
     const r = hm.detail.resources.find(x => x.id === res.dataset.res);
     const n = state.graph?.nodes.find(x => x.id === r.id) || { id: r.id, kind: r.kind, name: r.name, namespace: r.namespace, health: 'unknown', status: '', info: {}, labels: {} };
-    showDetailRaw(n);
+    const key = hm.sel, label = hm.detail.summary.name;
+    showDetailRaw(n, false, { back: { label, go: () => { if (hm.sel === key && hm.detail) { openHelmPanel(); loadHelmDetail(false); } else helmSelect(key); } } });
   }
 });
-$('helm').addEventListener('change', e => {
-  if (e.target.id === 'hmRev') { hm.valuesRev = +e.target.value; if (hm.values != null) loadValues(); }
+$('detail').addEventListener('change', e => {
+  if (state.panelHelm && e.target.id === 'hmRev') { hm.valuesRev = +e.target.value; if (hm.values != null) loadValues(); }
 });
-$('ns').addEventListener('change', () => { if (hm.open) { hm.sel = null; hm.detail = null; loadHelm(); } });
+$('ns').addEventListener('change', () => { if (hm.open) { helmSelect(null); loadHelm(); } });
 if (new URLSearchParams(location.search).get('view') === 'helm') setHelm(true);

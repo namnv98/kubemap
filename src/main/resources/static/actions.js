@@ -37,18 +37,18 @@ function toast(msg, kind = 'ok') {
 let modalResolve = null, modalGuard = null;
 /* header icon per kind of dialog: [match on the title, svg, tone] — first match wins */
 const MODAL_ICONS = [
-  [/^Xoá|^Gỡ|^Uninstall/i, '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 'danger'],
+  [/^Xoá|^Gỡ|^Uninstall|^Delete|^Remove/i, '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 'danger'],
   [/^Scale/i, '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', 'accent'],
   [/^Restart|^Khởi động lại/i, '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>', 'warn'],
-  [/^Rollback|^Hoàn tác/i, '<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>', 'warn'],
+  [/^Rollback|^Roll back|^Hoàn tác/i, '<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>', 'warn'],
   [/Port-forward/i, '<path d="M4 8h13l-3-3M20 16H7l3 3"/>', 'accent'],
-  [/^Lịch sử/i, '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>', 'accent'],
-  [/^Phím tắt/i, '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/>', 'accent'],
+  [/^Lịch sử|^History|^Action history/i, '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>', 'accent'],
+  [/^Phím tắt|^Keyboard shortcuts|^Shortcuts/i, '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/>', 'accent'],
   [/Helm|repo/i, '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M4.6 19.4l2.8-2.8M16.6 7.4l2.8-2.8"/>', 'accent'],
-  [/^So sánh|revision/i, '<path d="M8 3v18M16 3v18M3 8h5M16 16h5"/>', 'accent'],
+  [/^So sánh|^Compare|revision/i, '<path d="M8 3v18M16 3v18M3 8h5M16 16h5"/>', 'accent'],
   [/^Cluster/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 'accent'],
-  [/^(Tạm dừng|Tiếp tục|Chạy ngay|Trigger)/i, '<path d="M7 4l12 8-12 8z"/>', 'accent'],
-  [/^Sửa|^Áp dụng|^Lưu/i, '<path d="M4 20h4L19 9l-4-4L4 16z"/>', 'accent'],
+  [/^(Tạm dừng|Tiếp tục|Chạy ngay|Trigger|Pause|Resume|Run now)/i, '<path d="M7 4l12 8-12 8z"/>', 'accent'],
+  [/^Sửa|^Áp dụng|^Lưu|^Edit|^Apply|^Save/i, '<path d="M4 20h4L19 9l-4-4L4 16z"/>', 'accent'],
   [/./, '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', 'accent'],
 ];
 
@@ -186,6 +186,8 @@ function actionTools(n) {
       if (n.kind === 'Pod') main.push(`<button class="tool" data-act="terminal">${I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>')}Terminal</button>`);
       else more.unshift(item('data-act="terminal"', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>', 'Terminal vào pod…'));
   }
+  if (state.writeEnabled && n.kind !== 'Secret' && typeof openClone === 'function')
+    more.push(item('data-act="clone"', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>', 'Nhân bản…'));
   if (state.writeEnabled) more.push(`<div class="sep"></div><button class="mi danger" role="menuitem" data-act="delete">${I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}Xoá ${esc(kindInfo(n).label)}…</button>`);
   return { main: main.join(''), more: more.join(''), danger: '' };
 }
@@ -203,7 +205,7 @@ function actionExtras(n) {
 $('detail').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b || !state.selected) return;
-  const n = state.graph.nodes.find(x => x.id === state.selected);
+  const n = selNode();
   if (!n) return;
   const act = b.dataset.act, k = kindInfo(n).label;
   const input = $('replicaInput');
@@ -270,7 +272,7 @@ $('detail').addEventListener('click', async e => {
     if (act === 'hist-diff') return showRevisionDiff(n, rev, cur);
     const ok = await confirmAction({ title: `Rollback ${k} ${n.name} về revision ${rev.revision}`, ns: n.namespace, confirmLabel: `Rollback → rev ${rev.revision}`,
       body: `${mgrWarn(managerOf(n))}<p>Đưa pod template về như revision ${rev.revision} (giống <code>kubectl rollout undo --to-revision=${rev.revision}</code>). Một revision mới sẽ được tạo.</p>
-        <div class="mf-diff" style="max-height:340px;border:1px solid var(--border);border-radius:8px">${renderDiff(cur.template, rev.template)}</div>` });
+        <div class="mf-diff" style="max-height:340px;border:1px solid var(--border);border-radius:8px">${renderYamlDiff(cur.template, rev.template)}</div>` });
     if (ok) run('rollback', async () => { const r = await api('POST', 'rollback', { kind: n.kind, namespace: n.namespace, name: n.name, revision: rev.revision }); state.history = null; return r; });
   }
   if (act === 'trigger') {
@@ -285,6 +287,7 @@ $('detail').addEventListener('click', async e => {
     if (ok) run(act, () => api('POST', 'cronjob/suspend', { namespace: n.namespace, name: n.name, suspend: s }));
   }
   if (act === 'manifest') openManifest(n);
+  if (act === 'clone' && typeof openClone === 'function') openClone(n);
 });
 
 /* objects owned (transitively) by n, counted by kind */
@@ -303,7 +306,7 @@ function dependents(n) {
 function showRevisionDiff(n, rev, cur) {
   openModal(`<div class="m-head"><h3>${esc(n.name)}: revision ${cur.revision} (hiện tại) → ${rev.revision}</h3>
       <button class="icon-btn sm" data-x aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="mf-main" style="margin-bottom:18px"><div class="mf-diff">${renderDiff(cur.template, rev.template)}</div></div>`,
+    <div class="mf-main" style="margin-bottom:18px"><div class="mf-diff">${renderYamlDiff(cur.template, rev.template)}</div></div>`,
     box => box.addEventListener('click', e => { if (e.target.closest('[data-x]')) closeModal(false); }), { wide: true });
 }
 
@@ -418,7 +421,7 @@ async function mfReview() {
   try { await api('PUT', 'manifest?dryRun=true', mfBody(true)); }
   catch (e) { return mfShowError(e.message); }
   const users = mf.n.kind === 'ConfigMap' ? workloadsUsing(mf.n.id) : [];
-  $('mfDiff').innerHTML = renderDiff(mf.m.yaml, mf.editor.getValue())
+  $('mfDiff').innerHTML = renderYamlDiff(mf.m.yaml, mf.editor.getValue())
     + (users.length ? `<div class="restart"><p>Pod đang chạy <b>không tự nhận</b> giá trị mới qua biến môi trường (volume thì cập nhật sau ~1 phút). Restart các workload dùng ConfigMap này sau khi lưu:</p>
       ${users.map(w => `<label><input type="checkbox" data-val='${esc(JSON.stringify(w))}'> ${esc(w.kind)} <b>${esc(w.name)}</b></label>`).join('')}</div>` : '');
   mfMode('diff');
@@ -454,8 +457,9 @@ async function mfSave() {
   }
 }
 
-/* line diff (LCS on the changed middle part), shown as unified hunks with 3 lines of context */
-function lineDiff(a, b) {
+/* line diff (LCS on the changed middle part), shown as unified hunks with 3 lines of context. Named apart from diff.js's
+ * lineDiff / renderDiff (loaded later, different arguments): same names would silently replace these. */
+function yamlLineDiff(a, b) {
   const A = a.split('\n'), B = b.split('\n');
   let pre = 0; while (pre < A.length && pre < B.length && A[pre] === B[pre]) pre++;
   let suf = 0; while (suf < A.length - pre && suf < B.length - pre && A[A.length - 1 - suf] === B[B.length - 1 - suf]) suf++;
@@ -473,8 +477,8 @@ function lineDiff(a, b) {
   return ops;
 }
 
-function renderDiff(a, b) {
-  const ops = lineDiff(a, b), CTX = 3;
+function renderYamlDiff(a, b) {
+  const ops = yamlLineDiff(a, b), CTX = 3;
   const keep = new Uint8Array(ops.length);
   ops.forEach((o, k) => { if (o.t !== ' ') for (let d = -CTX; d <= CTX; d++) if (ops[k + d]) keep[k + d] = 1; });
   const add = ops.filter(o => o.t === '+').length, del = ops.filter(o => o.t === '-').length;
