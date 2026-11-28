@@ -42,7 +42,9 @@ public class WriteGuardFilter extends OncePerRequestFilter {
         boolean read = "GET".equals(req.getMethod());
         // switching / importing a kubeconfig changes nothing in a cluster, so read-only mode allows it
         boolean clusterPicker = req.getRequestURI().startsWith("/api/clusters") || req.getRequestURI().startsWith("/api/portforward");
-        if (!read && !writeEnabled && !clusterPicker) {
+        // revealing a Secret value is a read (a POST only so that it needs an admin and this header); its own switch governs it
+        boolean secretRead = req.getRequestURI().equals("/api/actions/secret/reveal");
+        if (!read && !writeEnabled && !clusterPicker && !secretRead) {
             deny(res, "Tính năng thay đổi cluster đang tắt (k8s-studio.write.enabled=false)");
             return;
         }

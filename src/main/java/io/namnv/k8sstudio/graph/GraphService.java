@@ -510,7 +510,7 @@ public class GraphService {
         for (ConfigMap c : ClusterCache.list(cache.configMaps, ns)) {
             if (KUBE_ROOT_CA.equals(c.getMetadata().getName())) continue;
             int keys = nz(c.getData()).size() + (c.getBinaryData() == null ? 0 : c.getBinaryData().size());
-            g.nodeIfAbsentOrPlaceholder(c, keys + " keys", "ok", null, Map.of("keys", "" + keys));
+            g.nodeIfAbsentOrPlaceholder(c, keys + (keys == 1 ? " key" : " keys"), "ok", null, Map.of("keys", "" + keys));
         }
         for (Secret s : ClusterCache.list(cache.secrets, ns)) {
             if (HIDDEN_SECRET_TYPES.contains(s.getType())) continue;

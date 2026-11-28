@@ -1,9 +1,7 @@
 'use strict';
 /*
- * Events timeline: on top the warning reasons (click = filter) and the rate over time; below, one row per top owner
- * (Deployment, CronJob…; its objects fold out), each with its reasons spelled out and its events on a shared time axis:
- * repeated events as a band from first to last time, a pulsing dot when still happening. Normal-only groups go last.
- * Click a row (or a mark) to open that object in the detail panel on its Events tab.
+ * Events: what is wrong right now (live objects), summary numbers, the event count over time, the warning reasons
+ * (click = filter) and a sortable table, one row per event series; click a row for the full message and what to do.
  * Depends on app.js globals: $, esc, state, store, icon, iconKind, kindInfo, currentNs, isAll, showDetailRaw.
  */
 /* full-canvas views (timeline, helm, security…): opening one closes the others */
@@ -29,20 +27,16 @@ $('timeline').innerHTML = `
     <div class="spacer"></div>
     <button class="icon-btn sm" id="tlClose" title="Đóng" aria-label="Đóng timeline"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="te-state" id="tlState"></div>
-  <div class="te-top" id="tlTop"></div>
-  <div class="te-head">
-    <div class="te-lab te-legend"><span><i class="lg w"></i>Warning</span><span><i class="lg n"></i>Normal</span><span><i class="lg band"></i>lặp lại</span><span><i class="lg live"></i>đang diễn ra</span></div>
-    <div class="tl-lane" id="tlAxis"></div>
+  <div class="ev-scroll" id="tlScroll">
+    <div class="te-state" id="tlState"></div>
+    <div class="ev-top" id="tlTop"></div>
+    <div class="ev-list" id="tlRows"></div>
   </div>
-  <div class="tl-rows te-rows" id="tlRows"></div>
-  <div class="tl-tip" id="tlTip" hidden></div>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-    <linearGradient id="teBandW" x1="0" x2="1"><stop offset="0" stop-color="var(--warn)" stop-opacity=".08"/><stop offset="1" stop-color="var(--warn)" stop-opacity=".5"/></linearGradient>
-    <linearGradient id="teBandN" x1="0" x2="1"><stop offset="0" stop-color="var(--muted)" stop-opacity=".06"/><stop offset="1" stop-color="var(--muted)" stop-opacity=".32"/></linearGradient>
-  </defs></svg>`;
+  <div class="tl-tip" id="tlTip" hidden></div>`;
 tl.reason = null;
 tl.exp = new Map();
+tl.sort = store.get('tl.sort') || 'last'; tl.dir = +(store.get('tl.dir') || -1);
+tl.openRow = null;
 
 
 /* node filter from the node bar: the node itself, its pods and what owns / routes to them */
@@ -182,7 +176,7 @@ const REASON_VI = {
 const MSG_HINTS = [
   [/Too many pods/i, '<b>Node đã đầy số pod.</b> Mỗi node chỉ chạy tối đa một số pod (kubelet <code>maxPods</code>, mặc định 110). Số replica vượt sức chứa của cả cluster → giảm replicas, thêm node, hoặc tăng <code>maxPods</code>.'],
   [/Insufficient cpu/i, '<b>Thiếu CPU.</b> Tổng CPU "requests" của các pod vượt CPU còn trống trên node → giảm requests/replicas hoặc thêm node.'],
-  [/Insufficient memory/i, '<b>Thiếu RAM.</b> Tổng RAM "requests" vượt RAM còn trống trên node → giảm requests/replicas hoặc thêm node.'],
+  [/Insufficient memory/i, '<b>Thiếu RAM.</b> Tổng RAM "requests" vượt phần RAM còn có thể xin trên node (allocatable trừ requests của các pod khác, không phải RAM trống thực tế) → giảm requests/replicas hoặc thêm node.'],
   [/untolerated taint|had taint/i, '<b>Node có taint</b> mà pod không chịu được (ví dụ node master/control-plane) → thêm toleration hoặc dùng node khác.'],
   [/didn't match (Pod's )?node affinity|node selector/i, '<b>Không node nào khớp</b> nodeSelector / affinity của pod → kiểm tra label của node.'],
   [/unbound immediate PersistentVolumeClaims|persistentvolumeclaim .* not found/i, '<b>PVC chưa sẵn sàng</b> nên pod chưa được đặt → kiểm tra PVC / StorageClass.'],
@@ -201,6 +195,15 @@ function tlExplain(reason, r) {
     ${hints.length ? `<div class="te-why-h">Nguyên nhân & cách xử lý</div><ul class="hints">${hints.map(h => `<li>${h}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
+/* hint for one raw message (scheduler / kubelet wording → what it means, what to do) */
+const tlHint = msg => MSG_HINTS.filter(([re]) => re.test(msg || '')).map(([, h]) => h);
+const tlFull = ms => new Date(ms).toLocaleString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' });
+
+/*
+ * Event stream (like Lens / Headlamp / k9s with a Grafana-style histogram): summary numbers, the event count over time
+ * (stacked Warning / Normal bars, hover for the bucket), the warning reasons (click = filter), then one table row per
+ * event series (object × reason, repeats folded with a count). Click a row: full message, what it means, what to do.
+ */
 function renderTimeline() {
   if (!tl.open || !tl.data) return;
   renderState();
@@ -208,102 +211,108 @@ function renderTimeline() {
   const noData = !!tl.error || (state.graph?.warnings || []).some(w => /^events/i.test(w)); // events not readable right now
   document.querySelectorAll('#timeline [data-range]').forEach(b => b.classList.toggle('on', +b.dataset.range === tl.range));
   document.querySelectorAll('#timeline [data-type]').forEach(b => b.classList.toggle('on', b.dataset.type === tl.type));
-  const W = Math.max(200, $('tlAxis').clientWidth);
-  const start = v.start, span = Math.max(1, v.now - v.start);
-  const x = t => Math.max(0, Math.min(W, (t - start) / span * W));
-
-  // ---- top: warning reasons (click = filter) + rate chart
-  const wr = new Map(v.reasons.map(r => [r.reason, r]));
-  const chips = v.reasons.map(r =>
-    `<button class="te-wr ${tl.reason === r.reason ? 'on' : ''}" data-reason="${esc(r.reason)}" title="${tlNum(r.n)} lần trên ${r.objs} đối tượng — bấm để chỉ xem lỗi này">
-      ${r.live ? '<i class="live"></i>' : '<i></i>'}<b>${esc(r.reason)}</b><span class="n">×${tlShort(r.n)}</span><span class="o">${r.objs} đối tượng</span></button>`).join('');
-  const BK = v.rate.normal.length, normal = v.rate.normal, warn = v.rate.warn;
-  const perMin = v.rate.bucketMs / 60000, peak = Math.max(1, ...normal.map((v, i) => v + warn[i]));
-  // smooth stacked areas (total = normal + warning, warning on top of the baseline), monotone-ish curve through bucket centres
-  const CW = 600, CH = 56, bw = CW / BK;
-  const smooth = ys => { const p = ys.map((y, i) => [i * bw + bw / 2, y]); p.unshift([0, p[0][1]]); p.push([CW, p[p.length - 1][1]]);
-    let d = `M${p[0][0]},${p[0][1]}`;
-    for (let i = 0; i < p.length - 1; i++) { const [x0, y0] = p[i], [x1, y1] = p[i + 1], mx = (x0 + x1) / 2; d += ` C${mx},${y0} ${mx},${y1} ${x1},${y1}`; }
-    return d; };
-  const yT = normal.map((v, i) => CH - (v + warn[i]) / peak * (CH - 4)), yW = warn.map(v => CH - v / peak * (CH - 4));
-  const area = (ys, cls) => { const d = smooth(ys); return `<path d="${d} L${CW},${CH} L0,${CH} Z" class="a-${cls}"/><path d="${d}" class="l-${cls}"/>`; };
-  const bars = area(yT, 'n') + (warn.some(v => v) ? area(yW, 'w') : '');
-  const fmtRate = v => v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2);
-  $('tlTop').innerHTML = `
-    <div class="te-card te-reasons"><div class="te-ct">Lỗi nổi bật <span class="muted">${wr.size ? 'bấm để lọc' : ''}</span></div>
-      <div class="te-wrs">${chips || (noData ? '<span class="te-nod">Không lấy được sự kiện từ cluster — chưa biết có cảnh báo hay không</span>' : '<span class="te-ok"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Không có cảnh báo nào trong khoảng này</span>')}
-      ${tl.reason ? `<button class="linkbtn" data-reason="">Bỏ lọc “${esc(tl.reason)}”</button>` : ''}</div>
-      ${tl.reason && wr.has(tl.reason) ? tlExplain(tl.reason, wr.get(tl.reason)) : ''}</div>
-    <div class="te-card te-rate"><div class="te-ct">Tần suất <span class="muted">lần / phút · đỉnh ${fmtRate(peak / perMin)}</span></div>
-      <svg viewBox="0 0 ${CW} ${CH}" preserveAspectRatio="none" class="te-chart" role="img" aria-label="Tần suất sự kiện theo thời gian">${bars}</svg>
-      <div class="te-cx"><span>${tlClock(start)}</span><span class="lgd"><i class="w"></i>Warning<i class="n"></i>Normal</span><span>bây giờ</span></div></div>`;
-
-  // ---- axis with ticks (the same ticks are drawn as gridlines in every row)
-  const steps = [60, 300, 600, 900, 1800, 3600, 7200, 21600].map(s => s * 1000);
-  const step = steps.find(s => span / s <= 8) || steps[steps.length - 1];
-  const tickXs = [];
-  for (let t = Math.ceil(start / step) * step; t <= v.now; t += step) if (x(t) < W - 56) tickXs.push([x(t), tlClock(t)]); // keep clear of "bây giờ"
-  $('tlAxis').innerHTML = `<svg width="${W}" height="24">${tickXs.map(([tx, l]) => `<g transform="translate(${tx},0)"><line y1="16" y2="24" class="tick"/><text y="12" text-anchor="middle">${l}</text></g>`).join('')}
-    <text x="${W - 2}" y="12" text-anchor="end" class="nowt">bây giờ</text><line x1="${W - 0.5}" x2="${W - 0.5}" y1="16" y2="24" class="now"/></svg>`;
-  const grid = RH => tickXs.map(([tx]) => `<line x1="${tx}" x2="${tx}" y1="0" y2="${RH}" class="gl"/>`).join('') + `<line x1="${W - 0.5}" x2="${W - 0.5}" y1="0" y2="${RH}" class="now"/>`;
-
-  // ---- groups: one per top owner (Deployment, CronJob…), its objects inside — this page only
   const byId = new Map((state.graph?.nodes || []).map(n => [n.id, n]));
-  const list = v.groups.map(g => ({ ...g, ev: g.lane, objs: g.objs.map(o => ({ ...o, ns: o.ns || null })) }));
-  const total = v.occurrences;
+
+  // ---- rows: one per event series, with the object it belongs to and the group (owner) above it
+  const rows = [];
+  v.groups.forEach(g => g.objs.forEach(o => o.evs.forEach(e => rows.push({ e, o, owner: o.id === g.key ? null : g.key.split('/').slice(2).join('/') }))));
+  const live = rows.filter(r => tlLive(r.e));
+  const warnN = rows.filter(r => r.e.type === 'Warning').reduce((a, r) => a + r.e.count, 0);
+  const top = v.reasons[0];
+
+  // ---- summary numbers
+  const kpi = (label, val, sub, cls = '') => `<div class="ev-kpi ${cls}"><span class="l">${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const kpis = `<div class="ev-kpis">
+    ${kpi('Sự kiện', tlNum(v.events), `lặp tổng ${tlNum(v.occurrences)} lần`)}
+    ${kpi('Lần cảnh báo', tlNum(warnN), `${v.warnGroups} nhóm đối tượng`, warnN ? 'w' : '')}
+    ${kpi('Đang diễn ra', tlNum(live.length), live.length ? 'lặp lại trong 2 phút qua' : 'không có', live.length ? 'e' : 'ok')}
+    ${kpi('Lỗi nhiều nhất', top ? esc(top.reason) : '—', top ? `×${tlNum(top.n)} · ${top.objs} đối tượng` : 'không có cảnh báo', top ? 'w txt' : 'ok txt')}</div>`;
+
+  // ---- histogram: stacked bars per bucket, y gridlines, time ticks
+  const normal = v.rate.normal, warn = v.rate.warn, BK = normal.length, bms = v.rate.bucketMs;
+  const peak = Math.max(1, ...normal.map((n, i) => n + warn[i]));
+  const nice = m => { const p = 10 ** Math.floor(Math.log10(m)), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+  const yMax = nice(peak), CW = 1000, CH = 120, bw = CW / BK;
+  const y = n => CH - n / yMax * CH;
+  // smooth stacked areas (total on top, Warning from the baseline) through the bucket centres, extended to both edges
+  const curve = vals => { const p = vals.map((n, i) => [i * bw + bw / 2, y(n)]); p.unshift([0, p[0][1]]); p.push([CW, p[p.length - 1][1]]);
+    let d = `M${p[0][0]},${p[0][1]}`; for (let i = 0; i < p.length - 1; i++) { const [x0, y0] = p[i], [x1, y1] = p[i + 1], mx = (x0 + x1) / 2; d += ` C${mx},${y0} ${mx},${y1} ${x1},${y1}`; } return d; };
+  const area = (vals, cls) => { const d = curve(vals); return `<path d="${d} L${CW},${CH} L0,${CH}Z" class="a-${cls}"/><path d="${d}" class="l-${cls}"/>`; };
+  const bars = `<defs><linearGradient id="evGN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".03"/></linearGradient>
+      <linearGradient id="evGW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--warn)" stop-opacity=".6"/><stop offset="1" stop-color="var(--warn)" stop-opacity=".06"/></linearGradient></defs>`
+    + area(normal.map((n, i) => n + warn[i]), 'n') + (warn.some(w => w) ? area(warn, 'w') : '')
+    + normal.map((n, i) => `<g class="ev-b" data-b="${i}"><rect x="${i * bw}" y="0" width="${bw}" height="${CH}" class="hit"/><line x1="${i * bw + bw / 2}" x2="${i * bw + bw / 2}" y1="0" y2="${CH}" class="cur"/></g>`).join('');
+  const grid = [0.5, 1].map(f => `<line x1="0" x2="${CW}" y1="${y(yMax * f)}" y2="${y(yMax * f)}" class="gl"/>`).join('');
+  const start = v.start, span = Math.max(1, v.now - start);
+  const steps = [60, 300, 600, 900, 1800, 3600, 7200, 21600].map(t => t * 1000), step = steps.find(t => span / t <= 7) || steps[steps.length - 1];
+  const ticks = []; for (let t = Math.ceil(start / step) * step; t < v.now - span * 0.06; t += step) ticks.push(t);
+  const hist = `<div class="te-card ev-hist"><div class="ev-ch"><div class="te-ct">Số sự kiện theo thời gian <span class="muted">mỗi điểm ${tlDur(bms)} · rê chuột để xem chi tiết</span></div>
+      <span class="ev-lg"><i class="w"></i>Warning<i class="n"></i>Normal</span></div>
+    <div class="ev-plot"><div class="ev-y"><span>${tlShort(yMax)}</span><span>${tlShort(yMax / 2)}</span><span>0</span></div>
+      <div class="ev-area"><svg viewBox="0 0 ${CW} ${CH}" preserveAspectRatio="none" class="ev-svg" role="img" aria-label="Số sự kiện theo thời gian">${grid}${bars}</svg>
+        <div class="ev-x">${ticks.map(t => `<span style="left:${(t - start) / span * 100}%">${tlClock(t)}</span>`).join('')}<span class="now" style="left:100%">bây giờ</span></div></div></div></div>`;
+  tl.hist = { normal, warn, start, bms };
+
+  // ---- reasons (click = filter) + explanation of the chosen one
+  const wr = new Map(v.reasons.map(r => [r.reason, r]));
+  const chips = v.reasons.map(r => `<button class="te-wr ${tl.reason === r.reason ? 'on' : ''}" data-reason="${esc(r.reason)}" title="${tlNum(r.n)} lần trên ${r.objs} đối tượng — bấm để chỉ xem lỗi này">
+      ${r.live ? '<i class="live"></i>' : '<i></i>'}<b>${esc(r.reason)}</b><span class="n">×${tlShort(r.n)}</span><span class="o">${r.objs} đối tượng</span></button>`).join('');
+  const reasons = `<div class="te-card ev-rsc"><div class="te-ct">Lý do cảnh báo <span class="muted">${wr.size ? 'bấm để lọc bảng bên dưới' : ''}</span></div>
+    <div class="te-wrs">${chips || (noData ? '<span class="te-nod">Không lấy được sự kiện từ cluster — chưa biết có cảnh báo hay không</span>' : '<span class="te-ok"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Không có cảnh báo nào trong khoảng này</span>')}
+    ${tl.reason ? `<button class="linkbtn" data-reason="">Bỏ lọc “${esc(tl.reason)}”</button>` : ''}</div>
+    ${tl.reason && wr.has(tl.reason) ? tlExplain(tl.reason, wr.get(tl.reason)) : ''}</div>`;
+  $('tlTop').innerHTML = kpis + hist + reasons;
+
   const nodeName = state.nodeFocus ? state.nodeFocus.slice(state.nodeFocus.lastIndexOf('/') + 1) : null;
-  $('tlSum').innerHTML = `<b>${tlNum(v.events)}</b> sự kiện <span class="muted">(lặp tổng ${tlNum(total)} lần)</span> · <b class="w">${v.warnGroups}</b> nhóm có cảnh báo`
-    + (nodeName ? ` <button class="tl-chip" id="tlNodeOff" title="Bỏ lọc theo node">node ${esc(shortNode(nodeName))} ×</button>` : '');
-  if (!list.length) {
+  $('tlSum').innerHTML = (nodeName ? ` <button class="tl-chip" id="tlNodeOff" title="Bỏ lọc theo node">node ${esc(shortNode(nodeName))} ×</button>` : '');
+  if (!rows.length) {
     $('tlRows').innerHTML = noData ? `<div class="tl-empty">Không lấy được sự kiện từ cluster (API server chậm hoặc mất kết nối) — xem “Tình trạng hiện tại” ở trên.</div>` : `<div class="tl-empty">Không có event nào ${tl.range ? 'trong khoảng thời gian này' : ''}${tl.q || tl.type !== 'all' || tl.reason ? ' khớp bộ lọc' : ''}.
       <div class="muted">API server chỉ giữ event khoảng 1 giờ (mặc định <code>--event-ttl</code>).</div></div>`;
     return;
   }
 
-  tl.rowEvs = new Map();
-  const RH = 44;
-  const lane = (key, ev) => {
-    tl.rowEvs.set(key, ev);
-    const order = ev.map((e, i) => i).sort((a, b) => (ev[a].type === 'Warning') - (ev[b].type === 'Warning')); // warnings drawn last, on top
-    const marks = order.map(i => { const e = ev[i];
-      const w = e.type === 'Warning', cls = w ? 'w' : 'n', live = tlLive(e);
-      const x1 = x(Math.max(e.first, start)), x2 = live ? W - 1 : x(e.last);
-      const band = e.count > 1 && x2 - x1 > 2 ? `<rect x="${x1}" y="${RH / 2 - 3}" width="${x2 - x1}" height="6" rx="3" class="band ${cls}" fill="url(#teBand${w ? 'W' : 'N'})" data-i="${i}"/>` : '';
-      return `${band}${live ? `<circle cx="${x2}" cy="${RH / 2}" r="9" class="halo"/>` : ''}<circle cx="${x2}" cy="${RH / 2}" r="${w ? 4.5 : 3.5}" class="mk ${cls} ${live ? 'live' : ''}" data-i="${i}"/>`;
-    }).join('');
-    return `<div class="tl-lane"><svg width="${W}" height="${RH}">${grid(RH)}${marks}</svg></div>`;
-  };
-  const objLabel = (o, sub, owner) => { const n = byId.get(o.id) || { kind: o.kind, name: o.name };
-    return `<span class="k" style="--c:${kindInfo(n).color}">${icon(iconKind(n))}</span>
-      <span class="te-t"><span class="te-n"><span class="nm" title="${esc(o.kind + ' ' + (o.ns ? o.ns + '/' : '') + o.name)}">${esc(o.name)}</span>${!sub && isAll() && o.ns ? `<span class="ns">${esc(o.ns)}</span>` : ''}${owner ? `<span class="own" title="Thuộc ${esc(owner)}">← ${esc(owner)}</span>` : ''}${o.gone ? '<span class="gone" title="Đối tượng không còn trong cluster">đã xoá</span>' : ''}</span>
-      <span class="te-rcs">${tlReasons(o.evs)}</span></span>`; };
-  let html = '', normalHeader = false;
-  list.forEach(g => {
-    if (!g.warn && !normalHeader) { normalHeader = true; html += `<div class="te-sep">Chỉ có sự kiện bình thường</div>`; }
-    const [rk, rns, ...rn] = g.key.split('/'), rname = rn.join('/');
-    if (g.objsTotal === 1) { // one object: a single row, its owner named next to it
-      const o = g.objs[0], owner = o.id === g.key ? null : rname;
-      html += `<div class="tl-row te-row ${g.live ? 'is-live' : ''} ${g.warn ? 'has-w' : ''} ${state.selected === o.id ? 'sel' : ''}" data-id="${esc(o.id)}" data-row="${esc(o.id)}">
-        <div class="te-lab">${objLabel(o, false, owner)}</div>${lane(o.id, o.evs)}</div>`;
-      return;
-    }
-    const open = tl.exp.has(g.key) ? tl.exp.get(g.key) : (g.warn > 0 && g.objsTotal <= 4);
-    const root = { id: g.key, kind: rk, ns: rns, name: rname, evs: g.ev, gone: !byId.has(g.key) && !g.objs.some(o => o.id === g.key && !o.gone) };
-    html += `<div class="tl-row te-row te-grp ${open ? 'open' : ''} ${g.live ? 'is-live' : ''} ${g.warn ? 'has-w' : ''}" data-id="${esc(g.key)}" data-row="${esc(g.key)}">
-      <div class="te-lab"><button class="te-x" data-exp="${esc(g.key)}" aria-expanded="${open}" title="${open ? 'Thu gọn' : 'Mở'} ${g.objsTotal} đối tượng"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-        ${objLabel(root)}<span class="te-cnt" title="${g.objsTotal} đối tượng có sự kiện">${g.objsTotal}</span></div>${lane(g.key, g.ev)}</div>`;
-    if (open) {
-      g.objs.forEach(o => {
-        html += `<div class="tl-row te-row te-child ${state.selected === o.id ? 'sel' : ''}" data-id="${esc(o.id)}" data-row="${esc(o.id)}">
-          <div class="te-lab">${objLabel(o, true)}</div>${lane(o.id, o.evs)}</div>`;
-      });
-      if (g.objsTotal > g.objs.length) html += `<div class="te-more">+${tlNum(g.objsTotal - g.objs.length)} đối tượng khác (đang hiện ${g.objs.length} cái có sự kiện gần nhất) — lọc theo tên để tìm</div>`;
-    }
+  // ---- table
+  const key = r => r.o.id + '|' + r.e.uid;
+  const cmp = { last: (a, b) => a.e.last - b.e.last, first: (a, b) => a.e.first - b.e.first, count: (a, b) => a.e.count - b.e.count,
+    reason: (a, b) => a.e.reason.localeCompare(b.e.reason), type: (a, b) => (a.e.type === 'Warning') - (b.e.type === 'Warning'),
+    obj: (a, b) => (a.o.ns || '').localeCompare(b.o.ns || '') || a.o.name.localeCompare(b.o.name) }[tl.sort] || ((a, b) => a.e.last - b.e.last);
+  rows.sort((a, b) => tl.dir * cmp(a, b) || b.e.last - a.e.last);
+  const maxC = Math.max(...rows.map(r => r.e.count)); // bars on a log scale: 2 and 900 both stay visible
+  const th = (k, l, cls = '') => `<th class="${cls} ${tl.sort === k ? 'on' : ''}" data-tlsort="${k}" aria-sort="${tl.sort === k ? (tl.dir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${tl.sort === k ? `<span class="ar">${tl.dir > 0 ? '↑' : '↓'}</span>` : ''}</th>`;
+  const objCell = r => { const n = byId.get(r.o.id) || { kind: r.o.kind, name: r.o.name };
+    return `<div class="ev-obj"><span class="k" style="--c:${kindInfo(n).color}">${icon(iconKind(n))}</span><div><b title="${esc(r.o.kind + ' ' + (r.o.ns ? r.o.ns + '/' : '') + r.o.name)}">${esc(r.o.name)}</b>
+      <small>${esc(r.o.kind)}${isAll() && r.o.ns ? ' · ' + esc(r.o.ns) : ''}${r.owner ? ` · ← ${esc(r.owner)}` : ''}${r.o.gone ? ' · <span class="gone">đã xoá</span>' : ''}</small></div></div>`; };
+  const detail = r => { const e = r.e, hints = tlHint(e.message), why = REASON_VI[e.reason];
+    return `<tr class="ev-det"><td colspan="7"><div class="ev-dbox">
+      <div class="ev-dmsg"><div class="te-why-h">Nội dung đầy đủ</div><pre>${e.fieldPath ? esc(e.fieldPath) + ': ' : ''}${esc(e.message)}</pre></div>
+      ${why || hints.length ? `<div class="ev-dwhy">${why ? `<div class="te-why-h"><b>${esc(e.reason)}</b> là gì?</div><p>${esc(why)}</p>` : ''}
+        ${hints.length ? `<div class="te-why-h">Nguyên nhân & cách xử lý</div><ul class="hints">${hints.map(h => `<li>${h}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      <dl class="ev-dmeta"><dt>Lần đầu</dt><dd>${tlFull(e.first)} <span>(${tlAgo(e.first)} trước)</span></dd><dt>Lần cuối</dt><dd>${tlFull(e.last)} <span>(${tlAgo(e.last)} trước)</span></dd>
+        <dt>Số lần</dt><dd>${tlNum(e.count)}${e.count > 1 ? ` <span>(~${tlRate(e)})</span>` : ''}</dd><dt>Nguồn</dt><dd>${esc(e.source || '—')}</dd>
+        <dt>Đối tượng</dt><dd>${esc(r.o.kind)} ${esc(r.o.ns ? r.o.ns + '/' : '')}${esc(r.o.name)}</dd></dl>
+      <div class="ev-dact">${byId.has(r.o.id) ? `<button class="btn sm primary" data-tlopen="${esc(r.o.id)}">Mở ${esc(r.o.kind)}</button>` : ''}
+        ${e.type === 'Warning' && tl.reason !== e.reason ? `<button class="btn sm" data-reason="${esc(e.reason)}">Chỉ xem lỗi ${esc(e.reason)}</button>` : ''}
+        <button class="btn sm" data-tlq="${esc(r.o.name)}">Chỉ xem đối tượng này</button></div></div></td></tr>`; };
+  let html = `<div class="te-card ev-tbl-card"><table class="ev-tbl"><colgroup><col class="c-ty"><col class="c-rs"><col class="c-ob"><col><col class="c-n"><col class="c-t"><col class="c-t"></colgroup>
+    <thead><tr>${th('type', 'Loại')}${th('reason', 'Lý do')}${th('obj', 'Đối tượng')}<th>Nội dung</th>${th('count', 'Số lần', 'r')}${th('first', 'Lần đầu', 'r')}${th('last', 'Lần cuối', 'r')}</tr></thead><tbody>`;
+  rows.forEach(r => { const e = r.e, w = e.type === 'Warning', lv = tlLive(e), k = key(r), open = tl.openRow === k;
+    html += `<tr class="ev-row ${w ? 'ev-w' : 'ev-nm'} ${lv ? 'ev-lv' : ''} ${open ? 'ev-open' : ''}" data-row="${esc(k)}">
+      <td><span class="ev-ty ${w ? 'w' : 'n'}"><i></i>${w ? 'Warning' : 'Normal'}</span></td>
+      <td><span class="ev-rs">${esc(e.reason)}</span>${lv ? '<span class="ev-live">đang diễn ra</span>' : ''}</td>
+      <td>${objCell(r)}</td>
+      <td><div class="ev-msg" title="${esc(e.message)}">${esc(e.message)}</div></td>
+      <td class="r"><b class="ev-n">${tlShort(e.count)}</b><span class="ev-bar"><i style="width:${Math.max(6, Math.log(e.count + 1) / Math.log(maxC + 1) * 100)}%"></i></span></td>
+      <td class="r ev-t" title="${tlFull(e.first)}">${tlAgo(e.first)}<small>${tlClock(e.first)}</small></td>
+      <td class="r ev-t" title="${tlFull(e.last)}">${lv ? '<b class="lv">vừa xong</b>' : tlAgo(e.last)}<small>${tlClock(e.last)}</small></td></tr>`;
+    if (open) html += detail(r);
   });
-  if (v.pages > 1) html += `<div class="te-pager"><span>Trang <b>${v.page + 1}</b> / ${v.pages} · ${tlNum(v.groupsTotal)} nhóm</span>
+  html += '</tbody></table></div>';
+  if (v.pages > 1) html += `<div class="te-pager"><span>Trang <b>${v.page + 1}</b> / ${v.pages} · ${tlNum(v.groupsTotal)} nhóm đối tượng</span>
     <button class="btn sm" data-tlpage="${v.page - 1}" ${v.page ? '' : 'disabled'}>‹ Trước</button><button class="btn sm" data-tlpage="${v.page + 1}" ${v.page < v.pages - 1 ? '' : 'disabled'}>Sau ›</button></div>`;
   $('tlRows').innerHTML = html;
 }
+const tlDur = ms => ms >= 3600000 ? Math.round(ms / 3600000) + ' giờ' : ms >= 60000 ? Math.round(ms / 60000) + ' phút' : Math.round(ms / 1000) + ' giây';
+const tlRate = e => { const min = Math.max(1, (e.last - e.first) / 60000), r = e.count / min; return r >= 1 ? `${r >= 10 ? Math.round(r) : r.toFixed(1)} lần/phút` : `mỗi ${tlDur((e.last - e.first) / Math.max(1, e.count - 1))} một lần`; };
 
 /* refresh: every 5 s for a normal cluster, slower when there are thousands of events (a few hundred KB each time),
  * and not while the tab is hidden */
@@ -363,39 +372,33 @@ $('timeline').addEventListener('click', e => {
   const rs = e.target.closest('[data-reason]');
   if (rs) { tl.reason = rs.dataset.reason && tl.reason !== rs.dataset.reason ? rs.dataset.reason : null; tl.page = 0; loadTimeline(); return; }
   const pg = e.target.closest('[data-tlpage]');
-  if (pg && !pg.disabled) { tl.page = +pg.dataset.tlpage; loadTimeline(); $('tlRows').scrollTop = 0; return; }
-  const ex = e.target.closest('[data-exp]');
-  if (ex) { const k = ex.dataset.exp, row = ex.closest('.te-grp'); tl.exp.set(k, !row.classList.contains('open')); renderTimeline(); return; }
-  const row = e.target.closest('.tl-row');
-  if (row) {
-    const n = state.graph?.nodes.find(x => x.id === row.dataset.id);
-    if (!n) return;
-    if (e.target.closest('.mk, .band')) { state.tab = 'events'; store.set('tab', 'events'); }
-    showDetailRaw(n);
-    document.querySelectorAll('.tl-row.sel').forEach(r => r.classList.remove('sel'));
-    row.classList.add('sel');
-  }
+  if (pg && !pg.disabled) { tl.page = +pg.dataset.tlpage; tl.openRow = null; loadTimeline(); $('tlScroll').scrollTop = 0; return; }
+  const so = e.target.closest('[data-tlsort]');
+  if (so) { const k = so.dataset.tlsort; tl.dir = tl.sort === k ? -tl.dir : (k === 'reason' || k === 'obj' ? 1 : -1); tl.sort = k; store.set('tl.sort', k); store.set('tl.dir', String(tl.dir)); renderTimeline(); return; }
+  const op = e.target.closest('[data-tlopen]');
+  if (op) { const n = state.graph?.nodes.find(x => x.id === op.dataset.tlopen); if (n) { state.tab = 'events'; store.set('tab', 'events'); showDetailRaw(n); } return; }
+  const fq = e.target.closest('[data-tlq]');
+  if (fq) { tl.q = fq.dataset.tlq; $('tlQ').value = tl.q; tl.page = 0; tl.openRow = null; loadTimeline(); return; }
+  const row = e.target.closest('.ev-row');
+  if (row && !window.getSelection()?.toString()) { tl.openRow = tl.openRow === row.dataset.row ? null : row.dataset.row; renderTimeline(); }
 });
-$('tlQ').addEventListener('input', e => { tl.q = e.target.value.trim(); tl.page = 0; clearTimeout(tl.qTimer); tl.qTimer = setTimeout(loadTimeline, 250); });
+$('tlQ').addEventListener('input', e => { tl.q = e.target.value.trim(); tl.page = 0; tl.openRow = null; clearTimeout(tl.qTimer); tl.qTimer = setTimeout(loadTimeline, 250); });
 
-/* tooltip on marks */
-$('tlRows').addEventListener('mousemove', e => {
-  const mk = e.target.closest('.mk, .band'), tip = $('tlTip');
-  if (!mk) { tip.hidden = true; return; }
-  const ev = tl.rowEvs?.get(mk.closest('.tl-row').dataset.row)?.[+mk.dataset.i];
-  if (!ev) { tip.hidden = true; return; }
-  tip.innerHTML = `<div class="h"><span class="ty ${ev.type === 'Warning' ? 'w' : ''}">${esc(ev.type)}</span><b>${esc(ev.reason)}</b>
-      <span class="muted">${ev.count > 1 ? `×${tlNum(ev.count)} · từ ${tlAgo(ev.first)} trước → ${tlLive(ev) ? '<b class="lv">đang diễn ra</b>' : tlAgo(ev.last) + ' trước'}` : tlAgo(ev.last) + ' trước'}</span></div>
-    <div class="m">${ev.fieldPath ? `<code>${esc(ev.fieldPath)}</code> ` : ''}${esc(ev.message)}</div>
-    <div class="muted">${esc(ev.source)} · ${esc(ev.kind)} ${esc(ev.namespace ? ev.namespace + '/' : '')}${esc(ev.name)}</div>`;
+/* tooltip on the histogram bars */
+$('tlTop').addEventListener('mousemove', e => {
+  const b = e.target.closest('.ev-b'), tip = $('tlTip'), h = tl.hist;
+  document.querySelectorAll('#tlTop .ev-b.hov').forEach(x => x !== b && x.classList.remove('hov'));
+  if (!b || !h) { tip.hidden = true; return; }
+  b.classList.add('hov');
+  const i = +b.dataset.b, t0 = h.start + i * h.bms, w = h.warn[i], n = h.normal[i];
+  tip.innerHTML = `<div class="h"><b>${tlClock(t0)} – ${tlClock(t0 + h.bms)}</b></div>
+    <div class="ev-tt"><span><i class="w"></i>Warning</span><b>${tlNum(w)}</b><span><i class="n"></i>Normal</span><b>${tlNum(n)}</b></div>`;
   tip.hidden = false;
-  const box = $('timeline').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
-  let left = e.clientX - box.left + 14, top = e.clientY - box.top + 14;
-  if (left + tw > box.width - 8) left = e.clientX - box.left - tw - 14;
-  if (top + th > box.height - 8) top = e.clientY - box.top - th - 10;
-  tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px';
+  const box = $('timeline').getBoundingClientRect(), tw = tip.offsetWidth;
+  let left = e.clientX - box.left + 14; if (left + tw > box.width - 8) left = e.clientX - box.left - tw - 14;
+  tip.style.left = Math.max(8, left) + 'px'; tip.style.top = (e.clientY - box.top + 14) + 'px';
 });
-$('tlRows').addEventListener('mouseleave', () => { $('tlTip').hidden = true; });
+$('tlTop').addEventListener('mouseleave', () => { $('tlTip').hidden = true; document.querySelectorAll('#tlTop .ev-b.hov').forEach(x => x.classList.remove('hov')); });
 new ResizeObserver(() => renderTimeline()).observe($('timeline'));
 $('ns').addEventListener('change', () => { if (tl.open) loadTimeline(); });
 if (new URLSearchParams(location.search).get('view') === 'timeline') setTimeline(true);

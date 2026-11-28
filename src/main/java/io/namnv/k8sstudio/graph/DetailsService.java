@@ -57,7 +57,7 @@ public class DetailsService {
         d.put("tables", tables(o));
 
         switch (o) {
-            case Pod p -> d.put("containers", podContainers(p));
+            case Pod p -> { d.put("containers", podContainers(p)); if (p.getSpec().getServiceAccountName() != null) d.put("serviceAccount", p.getSpec().getServiceAccountName()); }
             case Deployment x -> d.put("containers", templateContainers(x.getSpec().getTemplate()));
             case ReplicaSet x -> d.put("containers", templateContainers(x.getSpec().getTemplate()));
             case StatefulSet x -> d.put("containers", templateContainers(x.getSpec().getTemplate()));
@@ -65,8 +65,8 @@ public class DetailsService {
             case Job x -> d.put("containers", templateContainers(x.getSpec().getTemplate()));
             case CronJob x -> d.put("containers", templateContainers(x.getSpec().getJobTemplate().getSpec().getTemplate()));
             case io.fabric8.kubernetes.api.model.Node n -> d.put("node", node(n));
-            case ConfigMap c -> d.put("data", keys(c.getData(), c.getBinaryData()));
-            case Secret s -> d.put("data", keys(s.getData(), null)); // sizes only, never values
+            case ConfigMap c -> { d.put("data", keys(c.getData(), c.getBinaryData())); if (Boolean.TRUE.equals(c.getImmutable())) d.put("immutable", true); }
+            case Secret s -> d.put("data", secretKeys(s.getData())); // sizes only, never values
             case io.fabric8.kubernetes.api.model.Service svc -> d.put("endpoints", endpoints(svc));
             case Role r -> d.put("rules", rules(r.getRules()));
             case ClusterRole r -> d.put("rules", rules(r.getRules()));
@@ -223,12 +223,53 @@ public class DetailsService {
         return d;
     }
 
+    private static final int CM_VALUE_MAX = 256 * 1024;
+
     private static List<Map<String, Object>> keys(Map<String, String> data, Map<String, String> binary) {
         List<Map<String, Object>> out = new ArrayList<>();
-        nz(data).forEach((k, v) -> out.add(Map.of("key", k, "size", v == null ? 0 : v.length())));
-        nz(binary).forEach((k, v) -> out.add(Map.of("key", k, "size", v == null ? 0 : v.length(), "binary", true)));
+        // ConfigMap text values aren't secret: sent along (up to 256 KiB each) so the panel can show them
+        nz(data).forEach((k, v) -> {
+            int size = v == null ? 0 : v.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            out.add(v != null && size <= CM_VALUE_MAX ? Map.of("key", k, "size", size, "value", v) : Map.of("key", k, "size", size));
+        });
+        // binaryData: its base64 along (up to 256 KiB) so the panel can offer it as a download
+        nz(binary).forEach((k, v) -> {
+            int size = decoded(v).length;
+            out.add(v != null && size <= CM_VALUE_MAX ? Map.of("key", k, "size", size, "binary", true, "base64", v) : Map.of("key", k, "size", size, "binary", true));
+        });
         out.sort(Comparator.comparing(x -> (String) x.get("key")));
         return out;
+    }
+
+    /** Secret data is base64: the size of the decoded value, and whether it is text (binary ones can only be downloaded) */
+    private static List<Map<String, Object>> secretKeys(Map<String, String> data) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        nz(data).forEach((k, v) -> {
+            byte[] raw = decoded(v);
+            out.add(isText(raw) ? Map.of("key", k, "size", raw.length) : Map.of("key", k, "size", raw.length, "binary", true));
+        });
+        out.sort(Comparator.comparing(x -> (String) x.get("key")));
+        return out;
+    }
+
+    private static byte[] decoded(String b64) {
+        try {
+            return b64 == null ? new byte[0] : java.util.Base64.getMimeDecoder().decode(b64);
+        } catch (IllegalArgumentException e) {
+            return new byte[0];
+        }
+    }
+
+    /** valid UTF-8 without control characters other than tab / newlines */
+    public static boolean isText(byte[] raw) {
+        try {
+            String t = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(raw)).toString();
+            return t.chars().noneMatch(c -> c < 32 && c != '\n' && c != '\r' && c != '\t');
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return false;
+        }
     }
 
     private static List<Map<String, String>> rules(List<PolicyRule> rules) {

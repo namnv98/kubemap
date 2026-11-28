@@ -390,8 +390,8 @@ function renderSecurity() {
   if (secv.sev !== 'all' && !(secv.sev in cnt)) secv.sev = 'all';
   const rows = secv.sev === 'all' ? v.rows : v.rows.filter(r => lvOf(r).includes(secv.sev));
   $('sxSev').innerHTML = Object.entries(LV[tab]).map(([l, t]) => `<button data-sev="${l}" class="${secv.sev === l ? 'on' : ''}" aria-pressed="${secv.sev === l}" ${cnt[l] ? '' : 'disabled'}>
-    <span class="dot" style="background:${lvColor(tab, l)}"></span>${t}<span class="hn">${cnt[l]}</span></button>`).join('');
-  $('sxDesc').innerHTML = descOf(tab, sub, it);
+    <span class="dot" style="background:${lvColor(tab, l)}"></span><span class="hl">${t}<span class="hn">${cnt[l]}</span></span></button>`).join('');
+  $('sxDesc').innerHTML = descOf(tab, sub, it) + (tab === 'rbac' ? encHtml() : '');
   $('sxCount').innerHTML = rows.length === v.rows.length ? `${rows.length} mục` : `<b>${rows.length}</b> / ${v.rows.length} mục`;
   $('secBody').innerHTML = rows.length ? table(tab + '|' + (sub === '*' ? '*' : 'one'), v.cols, rows, { h: r => lvH(r._lv), ...v.opt })
     : `<div class="tl-empty sx-none">${SEC_ICON}<b>${v.rows.length ? 'Không có mục nào khớp bộ lọc' : tab === 'rbac' && secv.canFilter ? 'Không ai có quyền này' : 'Không có vấn đề nào'}</b>
@@ -472,6 +472,20 @@ async function loadSecurity(tab = secv.tab) {
   } catch (e) { if (secv.tab === tab) $('secBody').innerHTML = `<div class="tl-empty">Không tải được: ${esc(e.message)}</div>`; }
 }
 
+/* encryption at rest of Secrets in etcd (/api/security/encryption): shown with "who can read Secrets" on the RBAC tab */
+let secEnc = null;
+async function loadEncryption() {
+  try { const r = await fetch('/api/security/encryption'); if (r.ok) { secEnc = await r.json(); renderSecurity(); } } catch { /* shown when it answers */ }
+}
+function encHtml() {
+  if (!secEnc) return '';
+  const [lv, t] = { on: ['ok', 'Bật'], off: ['high', 'Tắt'], unknown: ['medium', 'Không xác định'] }[secEnc.status] || ['medium', '?'];
+  const fix = secEnc.status !== 'off' ? '' : secEnc.check.startsWith('sudo k3s')
+    ? ' Bật: <code>sudo k3s secrets-encrypt enable</code>, khởi động lại k3s, rồi <code>sudo k3s secrets-encrypt reencrypt</code> (xem docs/secrets.md).'
+    : ' Khi tắt, ai có file hoặc bản backup etcd là đọc được mọi Secret.';
+  return `<span class="sx-enc"><i class="dot l-${lv}"></i><span>Mã hoá Secret lúc lưu (etcd): <b>${t}</b> · ${esc(secEnc.how)}. Kiểm tra: <code>${esc(secEnc.check)}</code>.${fix}</span></span>`;
+}
+
 function setSecurity(open) {
   secv.open = open;
   if (open) closeOtherViews('security');
@@ -482,7 +496,7 @@ function setSecurity(open) {
   if (open) u.searchParams.set('view', 'security'); else if (u.searchParams.get('view') === 'security') u.searchParams.delete('view');
   history.replaceState(null, '', u);
   clearInterval(secv.timer);
-  if (open) { renderSecurity(); ['workloads', 'entry', 'rbac'].forEach(t => loadSecurity(t)); secv.timer = setInterval(() => loadSecurity(), 15000); }
+  if (open) { renderSecurity(); ['workloads', 'entry', 'rbac'].forEach(t => loadSecurity(t)); loadEncryption(); secv.timer = setInterval(() => loadSecurity(), 15000); }
 }
 VIEWS.security = setSecurity;
 

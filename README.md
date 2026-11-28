@@ -15,7 +15,8 @@ lỗi, Helm, kiểm tra bảo mật, log, shell và port-forward. Giao diện ti
 | **Bảng tài nguyên** | Mỗi loại một bảng (Pod, Deployment, Service…), cột riêng theo loại, chọn/sắp xếp cột, sắp xếp nhiều cột (Shift + bấm), lọc theo tình trạng và namespace, tìm bằng cú pháp `ns:shop restarts>3 app=cart -kube age<1h`. Lọc, sắp xếp và phân trang chạy **trên server**. Phím tắt kiểu k9s (`j/k`, `Enter`, `d`, `y`, `l`, `s`, `e`, `:po`, `:deploy`…). |
 | **Sơ đồ quan hệ** | Ingress → Service → Deployment → ReplicaSet → Pod → Node, PVC, ConfigMap/Secret, HPA, NetworkPolicy, RBAC… Đường traffic chuyển động (tắt được). Toàn cluster gom theo namespace; controller có nhiều pod được gom thành một thẻ “300 pod · 200 Pending · 100 Running”. |
 | **Sự kiện** | “Tình trạng hiện tại” đọc từ trạng thái thật của tài nguyên (pod lỗi gom theo ứng dụng, workload thiếu replica, API server chậm). “Lỗi nổi bật” kèm ý nghĩa, thông báo gốc và cách xử lý (ví dụ *Too many pods*, *Insufficient cpu*). Dòng thời gian gom theo đối tượng cha (Deployment, CronJob…). |
-| **Chi tiết** | Panel bên phải: tổng quan, Describe (khớp `kubectl describe`), YAML (sửa / so sánh), sự kiện, quan hệ, lịch sử, biểu đồ CPU/RAM. Thao tác: scale, restart, xoá, log, shell vào pod, port-forward. |
+| **Chi tiết** | Panel bên phải: tổng quan, Describe (khớp `kubectl describe`), YAML (sửa / so sánh), sự kiện, quan hệ, lịch sử, biểu đồ CPU/RAM, port Pod đang nghe. Thao tác: scale, restart, xoá, log, shell vào pod, port-forward. Mỗi nhãn có ⓘ giải thích kèm sơ đồ quan hệ. |
+| **Tạo / sửa** | Tạo bằng YAML (mẫu cho mọi loại, nhiều object, mở / kéo thả file, dry-run rồi tạo hoặc server-side apply), nhân bản. Secret / ConfigMap có form (loại TLS, Docker registry…, chọn file) và sửa từng key ngay trong panel: giá trị Secret che mặc định, chỉ admin xem được, có nhật ký. Xem [docs/secrets.md](docs/secrets.md). |
 | **Helm** | Danh sách release, lịch sử, values, manifest, rollback, gỡ, quản lý repo, cài chart (cần `helm` trên máy chạy Kubemap). |
 | **Kiểm tra bảo mật** | Cấu hình ứng dụng (privileged, hostPath, chạy bằng root, thiếu limits, image `:latest`, token ServiceAccount quyền rộng…), điểm truy cập từ ngoài (LoadBalancer, NodePort, Ingress không TLS, hostPort…), “Ai làm được gì” (RBAC, câu hỏi “ai có thể đọc Secret?”). Mỗi mục có giải thích và YAML cách sửa. |
 | **Nhiều cluster** | Import kubeconfig ngay trên giao diện (kéo thả hoặc dán), đổi cluster/context lúc đang chạy. Kubeconfig lưu trên máy chạy Kubemap (`config/kubeconfigs/`, quyền 0600), không vào git. |
@@ -82,7 +83,9 @@ cũ của dự án để không mất cấu hình đã có.
 | `k8s-studio.custom-resources.enabled` | `true` | Đọc cả custom resources (CRD) |
 | `k8s-studio.remote.port` | `8091` | Cổng riêng cho port-forward từ xa (`/pf/…`, `/tunnel/…`, mỗi link có token riêng); `0` = tắt |
 | `k8s-studio.remote.address` / `remote.public-url` | `127.0.0.1` / | Địa chỉ lắng nghe và địa chỉ công khai của cổng trên |
-| `k8s-studio.audit-file` | `~/.k8s-studio/audit.log` | Nhật ký thao tác thay đổi cluster |
+| `k8s-studio.audit-file` | `~/.k8s-studio/audit.log` | Nhật ký thao tác thay đổi cluster (cả việc xem giá trị Secret) |
+| `k8s-studio.secrets.reveal` | `true` | Cho admin xem / sửa giá trị Secret trong panel; `false` = tắt (xem [docs/secrets.md](docs/secrets.md)) |
+| `k8s-studio.debug.image` | `busybox:1.37` | Image của ephemeral container dùng để đọc port Pod đang nghe khi image của Pod không có `cat` (distroless) |
 
 ## Kiến trúc
 
@@ -98,7 +101,7 @@ Kubernetes API ──watch──▶ ClusterCache (informer) ──▶ GraphServi
 - **Backend:** Spring Boot 3.5, fabric8 kubernetes-client 7.3, Spring Security (đăng nhập tuỳ chọn), WebSocket (shell, tunnel).
 - **Frontend:** HTML/CSS/JS thuần (không build step) trong `src/main/resources/static/`, cytoscape.js cho sơ đồ,
   CodeMirror cho YAML, xterm.js cho shell.
-- Secret: giá trị không bao giờ được gửi ra giao diện (chỉ tên key).
+- Secret: YAML, Describe và danh sách chỉ có tên key và kích thước; giá trị chỉ được gửi khi admin bấm xem từng key (ghi nhật ký, tắt được bằng `k8s-studio.secrets.reveal=false`). Base64 không phải mã hoá: xem [docs/secrets.md](docs/secrets.md).
 
 ## Phát triển
 

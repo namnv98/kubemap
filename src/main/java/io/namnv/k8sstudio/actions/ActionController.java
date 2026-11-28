@@ -17,9 +17,13 @@ public class ActionController {
     private final AuditLog audit;
     private final CreateService creates;
     private final PortScanService ports;
+    private final SecretService secrets;
+    private final SchemaService schemas;
 
     public ActionController(ActionService actions, ManifestService manifests, RolloutService rollouts, AuditLog audit, CreateService creates,
-                            PortScanService ports) {
+                            PortScanService ports, SecretService secrets, SchemaService schemas) {
+        this.schemas = schemas;
+        this.secrets = secrets;
         this.creates = creates;
         this.ports = ports;
         this.actions = actions;
@@ -32,6 +36,26 @@ public class ActionController {
     @PostMapping("/ports")
     public PortScanService.Scan listening(@RequestBody Target t, @RequestParam(defaultValue = "false") boolean debug) {
         return debug ? ports.scanWithDebug(t.namespace(), t.name()) : ports.scan(t.namespace(), t.name());
+    }
+
+    public record SecretKey(String namespace, String name, String key) {}
+    /** oldKey: the key being renamed (null for a new key); key null: remove oldKey; base64 (a file) wins over value (text) */
+    public record SecretSet(String namespace, String name, String oldKey, String key, String value, String base64) {}
+
+    /** one Secret value, decoded (admins only; audited; off with k8s-studio.secrets.reveal=false) */
+    @PostMapping("/secret/reveal")
+    public SecretService.Revealed revealSecret(@RequestBody SecretKey k) {
+        return secrets.reveal(k.namespace(), k.name(), k.key());
+    }
+
+    @PostMapping("/secret/set")
+    public Map<String, String> setSecret(@RequestBody SecretSet s) {
+        return ok(secrets.set(s.namespace(), s.name(), s.oldKey(), s.key(), s.value(), s.base64()));
+    }
+
+    @PostMapping("/configmap/set")
+    public Map<String, String> setConfigMap(@RequestBody SecretSet s) {
+        return ok(secrets.setConfigMap(s.namespace(), s.name(), s.oldKey(), s.key(), s.value(), s.base64()));
     }
 
     public record CreateRequest(String yaml, String namespace, String mode) {}
@@ -62,6 +86,27 @@ public class ActionController {
     @PostMapping("/delete")
     public Map<String, String> delete(@RequestBody DeleteRequest r) {
         return ok(actions.delete(r.kind(), r.namespace(), r.name(), r.propagation(), r.force()));
+    }
+
+    /** read-only: the OpenAPI v3 schema of a kind, for the form editor */
+    @GetMapping("/schema")
+    public Map<String, Object> schema(@RequestParam String apiVersion, @RequestParam String kind) {
+        return schemas.schema(apiVersion, kind);
+    }
+
+    /** read-only: one ConfigMap key as a file download */
+    @GetMapping("/configmap/key")
+    public ResponseEntity<byte[]> configMapKey(@RequestParam String namespace, @RequestParam String name, @RequestParam String key) {
+        return ResponseEntity.ok()
+                .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment().filename(key, java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .contentType(org.springframework.http.MediaType.APPLICATION_OCTET_STREAM)
+                .body(secrets.configMapValue(namespace, name, key));
+    }
+
+    /** read-only: the workloads whose pods read this ConfigMap / Secret (to restart them after a change) */
+    @GetMapping("/consumers")
+    public List<ActionService.WorkloadRef> consumers(@RequestParam String kind, @RequestParam String namespace, @RequestParam String name) {
+        return actions.consumers(kind, namespace, name);
     }
 
     /** read-only: revisions of a Deployment / StatefulSet / DaemonSet */
@@ -152,7 +197,8 @@ public class ActionController {
 
     @ExceptionHandler(ActionService.ActionException.class)
     public ResponseEntity<Map<String, String>> failed(ActionService.ActionException e) {
-        return ResponseEntity.status(e.status).body(Map.of("error", String.valueOf(e.getMessage())));
+        // a 401 from the Kubernetes API (expired kubeconfig token…) is not the Kubemap session: the UI would log out on it
+        return ResponseEntity.status(e.status == 401 ? 502 : e.status).body(Map.of("error", String.valueOf(e.getMessage())));
     }
 
     private static Map<String, String> ok(String message) {

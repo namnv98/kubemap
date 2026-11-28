@@ -3,7 +3,8 @@
  * Language: Vietnamese (the source language of every text) or English. Loaded first, before any other script.
  * English is a translation layer over the rendered page instead of keys in the code: a MutationObserver translates every
  * text node and the title / placeholder / aria-label attributes as they appear, with the dictionary in i18n/en.js
- * (whole texts first, then known phrases inside longer texts, e.g. "8 mục" → "8 items"). Code-like areas (YAML editor,
+ * (whole texts first, then patterns with numbers / names inside (window.I18N_EN_RE: [regex, replacement]), then known
+ * phrases inside longer texts, e.g. "8 mục" → "8 items"). Code-like areas (YAML editor,
  * logs, terminal) are left alone. Strings drawn outside the DOM (graph cards, dialogs) go through window.tr().
  * The choice is kept in localStorage ("k8s-studio.lang"); switching reloads the page.
  */
@@ -30,19 +31,22 @@
   const cap = (src, t) => (/^\p{Lu}/u.test(src) && /^\p{Ll}/u.test(t) ? t[0].toUpperCase() + t.slice(1) : t);
   const look = w => exact.get(w) ?? lower.get(w.toLowerCase());
   const cache = new Map();
+  // texts with a number or a name inside ("Xoá 3 tag", "trong 10 image mới nhất"): regex → English with $1…
+  const PATS = (window.I18N_EN_RE || []).map(([re, to]) => [new RegExp(re, 'gu'), to]);
+  const pats = x => { for (const [re, to] of PATS) x = x.replace(re, to); return x; };
 
   function tr(s) {
     if (s == null) return s;
     s = String(s);
     if (!VI.test(s)) { // a few words have no diacritics ("trang"): whole-text matches only
       const m0 = /^([\s·:,(]*)(.*?)([\s·:,)]*)$/s.exec(s), x = m0 && m0[2] && exact.get(m0[2]);
-      return x ? m0[1] + x + m0[3] : s;
+      return x ? m0[1] + x + m0[3] : PATS.length ? pats(s) : s;
     }
     let r = cache.get(s);
     if (r !== undefined) return r;
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
     let t = look(m[2]);
-    if (t === undefined) t = m[2].replace(RE, w => { const x = look(w); return x === undefined ? w : cap(w, x); });
+    if (t === undefined) { const x = pats(m[2]); t = VI.test(x) ? x.replace(RE, w => { const y = look(w); return y === undefined ? w : cap(w, y); }) : x; }
     else t = cap(m[2], t);
     r = m[1] + t + m[3];
     if (cache.size > 20000) cache.clear();

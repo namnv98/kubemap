@@ -40,7 +40,7 @@ public class HelmActions {
 
     public record RollbackRequest(String namespace, String name, int revision) {}
     public record UninstallRequest(String namespace, String name, boolean keepHistory) {}
-    public record RepoRequest(String name, String url) {}
+    public record RepoRequest(String name, String url, String username, String password) {}
     public record InstallRequest(String namespace, String name, String chart, String version, String values, boolean createNamespace, boolean dryRun) {}
 
     @GetMapping("/available")
@@ -96,8 +96,19 @@ public class HelmActions {
     public Map<String, String> repoAdd(@RequestBody RepoRequest r) {
         if (r.name() == null || !r.name().matches("[a-z0-9][a-z0-9_-]{0,62}")) throw new HelmException(400, "Tên repo không hợp lệ");
         if (r.url() == null || !r.url().matches("(https?|oci)://[^\\s]+")) throw new HelmException(400, "URL phải bắt đầu bằng https://, http:// hoặc oci://");
-        String out = run(List.of(helmBinary, "repo", "add", r.name(), r.url()), 120);
-        audit.record(cache.context(), "helm-repo-add", r.name(), r.url(), null);
+        // a private repo (Nexus, Harbor…): username on the command line, the password only through stdin (never in ps / logs / audit)
+        boolean login = r.username() != null && !r.username().isBlank();
+        List<String> cmd = new ArrayList<>(List.of(helmBinary, "repo", "add", r.name(), r.url()));
+        if (login) cmd.addAll(List.of("--username", r.username().strip(), "--password-stdin"));
+        String out;
+        try { out = run(cmd, 120, login ? (r.password() == null ? "" : r.password()) : null); }
+        catch (HelmException e) {
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("401") || m.contains("Unauthorized"))
+                throw new HelmException(e.status, (login ? "Repo từ chối đăng nhập (401): kiểm tra username / password. " : "Repo yêu cầu đăng nhập (401): nhập username và password. ") + m);
+            throw e;
+        }
+        audit.record(cache.context(), "helm-repo-add", r.name(), r.url() + (login ? " (user " + r.username().strip() + ")" : ""), null);
         return Map.of("message", "Đã thêm repo " + r.name(), "output", out.strip());
     }
 
@@ -115,10 +126,11 @@ public class HelmActions {
     }
 
     @GetMapping("/search")
-    public Object search(@RequestParam(defaultValue = "") String q) {
+    public Object search(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "false") boolean versions) {
         if (!q.matches("[A-Za-z0-9._/ -]{0,100}") || q.startsWith("-")) throw new HelmException(400, "Từ khoá không hợp lệ");
         List<String> c = new ArrayList<>(List.of(helmBinary, "search", "repo"));
         if (!q.isBlank()) c.add(q.strip());
+        if (versions) c.add("--versions"); // every version of the matching charts (the install form's version list)
         c.addAll(List.of("-o", "json"));
         return parseJson(run(c, 60));
     }
@@ -186,11 +198,15 @@ public class HelmActions {
         if (s == null || !s.matches("[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")) throw new HelmException(400, "Tên không hợp lệ: " + s);
     }
 
-    private static String run(List<String> command, int timeoutSeconds) {
+    private static String run(List<String> command, int timeoutSeconds) { return run(command, timeoutSeconds, null); }
+
+    /** stdin: written to the process then closed (e.g. --password-stdin); null = nothing */
+    private static String run(List<String> command, int timeoutSeconds, String stdin) {
         try {
             Path out = Files.createTempFile("k8s-studio-helm", ".log");
             try {
                 Process p = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(out.toFile()).start();
+                try (var in = p.getOutputStream()) { if (stdin != null) in.write(stdin.getBytes(StandardCharsets.UTF_8)); }
                 if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) { p.destroyForcibly(); throw new HelmException(504, "helm chạy quá " + timeoutSeconds + "s"); }
                 String text = Files.readString(out, StandardCharsets.UTF_8);
                 if (p.exitValue() != 0) throw new HelmException(502, text.isBlank() ? "helm thoát với mã " + p.exitValue() : text.strip());
@@ -213,6 +229,7 @@ public class HelmActions {
 
     @ExceptionHandler(HelmException.class)
     public ResponseEntity<Map<String, String>> failed(HelmException e) {
-        return ResponseEntity.status(HttpStatus.valueOf(e.status)).body(Map.of("error", String.valueOf(e.getMessage())));
+        // 401 would log the UI out (auth.js): a repo / cluster refusing a login is an upstream error
+        return ResponseEntity.status(HttpStatus.valueOf(e.status == 401 ? 502 : e.status)).body(Map.of("error", String.valueOf(e.getMessage())));
     }
 }

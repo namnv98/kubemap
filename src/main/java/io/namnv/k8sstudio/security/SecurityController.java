@@ -35,6 +35,11 @@ public class SecurityController {
         return security.subjects(ns(namespace));
     }
 
+    @GetMapping("/encryption")
+    public SecurityService.Encryption encryption() {
+        return security.encryptionAtRest();
+    }
+
     /** who can <verb> <resource>[/<subresource>] of <group> in <namespace> ("*" = cluster-wide) */
     @GetMapping("/rbac/can")
     public List<SecurityService.Allowed> can(@RequestParam String verb, @RequestParam String resource,

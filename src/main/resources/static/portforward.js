@@ -23,7 +23,7 @@ function remoteHtml(f) {
   const local = pf.remote.address === '127.0.0.1' || pf.remote.address === 'localhost' || pf.remote.address === '::1';
   return `${local && !pf.remote.publicUrl ? `<p class="rc-warn">Cổng ${pf.remote.port} đang chỉ nghe trên ${esc(pf.remote.address)}: máy khác chưa vào được. Đặt <code>k8s-studio.remote.address=0.0.0.0</code> (nên đặt sau reverse proxy có TLS và khai báo <code>k8s-studio.remote.public-url</code>).</p>` : ''}
     ${cmd('Mở qua web', web, 'chỉ HTTP / HTTPS — mở trong trình duyệt')}
-    ${cmd('Đường hầm TCP bằng Java 11+', `curl -fsSLO ${base}/connect.java && K8S_STUDIO_TOKEN=${f.token} java connect.java ${ws} - ${lp}`, 'mọi giao thức, không cần cài thêm')}
+    ${cmd('Đường hầm TCP bằng Java 11+', `curl -fsSLO ${base}/connect.java && K8S_STUDIO_TOKEN=${f.token} java connect.java ${ws} - ${lp}`, 'mọi giao thức trên TCP, không cần cài thêm')}
     ${cmd('Hoặc bằng websocat', `websocat -E -b -H='X-K8s-Studio-Token: ${f.token}' tcp-l:127.0.0.1:${lp} ${ws}`)}
     <p class="muted rc-n">Sau đó dùng ${PORT_HINT[f.targetPort] ? `<code>${esc(PORT_HINT[f.targetPort].replace('{p}', lp))}</code>` : `<code>127.0.0.1:${lp}</code>`} trên máy đó.
       Link và token hết hiệu lực khi dừng port-forward; ai có token đều vào được dịch vụ này.</p>`;
@@ -39,7 +39,7 @@ async function pfApi(method, path = '', body) {
 function pfTool(n) {
   if (n.missing || !PF_KINDS.includes(n.kind)) return '';
   if (n.kind === 'Pod' && !(n.status || '').startsWith('Running')) return '';
-  return `<button class="tool" data-pf="open" title="Port-forward về 127.0.0.1"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Port-forward</button>`;
+  return `<button class="tool" data-pf="open" title="Port-forward về 127.0.0.1"><svg class="i" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>Port-forward</button>`;
 }
 
 async function openPortForward(n) {
@@ -48,16 +48,16 @@ async function openPortForward(n) {
   catch (e) { toast(e.message, 'err'); return; }
   const existing = pf.list.filter(f => f.kind === n.kind && f.namespace === n.namespace && f.name === n.name);
   openModal(`
-    <div class="m-head"><h3>Port-forward ${esc(n.kind)} ${esc(n.name)}</h3><button class="icon-btn sm" data-close aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="m-head"><h3 class="pf-h" title="${esc(n.kind + ' ' + n.name)}">Port-forward <span class="mk">${esc(n.kind)}</span> ${esc(n.name)}</h3><button class="icon-btn sm" data-close aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     ${typeof contextBar === 'function' ? contextBar(n.namespace) : ''}
     <div class="m-body pf">
       ${ports.length ? `<div class="pf-ports">${ports.map((p, i) => `<label><input type="radio" name="pfport" value="${p.port}" ${i === 0 ? 'checked' : ''}>
-        <span class="pf-pp"><b>${p.port}</b>/${esc(p.protocol || 'TCP')}</span>${p.name ? ` <span class="muted">(${esc(p.name)})</span>` : ''} <span class="muted">${esc(p.note || '')}</span></label>`).join('')}
-        <label><input type="radio" name="pfport" value="custom" ${ports.length ? '' : 'checked'}> Cổng khác <input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label></div>`
-        : `<p class="muted">Không khai báo port nào.</p><label>Cổng đích <input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label>`}
+        <span class="pf-pp"><b>${p.port}</b>/${esc(p.protocol || 'TCP')}</span><span class="pf-pn">${p.name ? esc(p.name) : ''}</span><span class="muted pf-note">${esc(p.note || '')}</span></label>`).join('')}
+        <label><input type="radio" name="pfport" value="custom" ${ports.length ? '' : 'checked'}><span class="pf-pp">Cổng khác</span><input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label></div>`
+        : `<p class="muted">Không khai báo port nào.</p><label class="pf-local">Cổng đích <input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label>`}
       <label class="pf-local">Cổng local trên máy này <input id="pfLocal" type="number" min="1024" max="65535" placeholder="tự chọn"></label>
-      <p class="muted">Mở trên máy chạy Kubemap (127.0.0.1). Máy khác vào qua “Mở qua web” hoặc đường hầm TCP trong danh sách port-forward. ${n.kind === 'Service' || n.kind !== 'Pod' ? 'Kết nối tới một pod đang ready (giống <code>kubectl port-forward</code>, không cân bằng tải).' : ''}</p>
-      ${existing.length ? `<p>Đang mở: ${existing.map(f => `<a href="http://127.0.0.1:${f.localPort}" target="_blank" rel="noopener">127.0.0.1:${f.localPort}</a> → ${f.port}`).join(', ')}</p>` : ''}
+      <p class="muted pf-hint">Mở trên máy chạy Kubemap (127.0.0.1). Máy khác vào qua “Mở qua web” hoặc đường hầm TCP trong danh sách port-forward. ${n.kind !== 'Pod' ? 'Kết nối tới một pod đang ready (giống <code>kubectl port-forward</code>, không cân bằng tải).' : ''}</p>
+      ${existing.length ? `<p class="pf-hint">Đang mở: ${existing.map(f => `<a href="http://127.0.0.1:${f.localPort}" target="_blank" rel="noopener">127.0.0.1:${f.localPort}</a> → ${f.port}`).join(', ')}</p>` : ''}
     </div>
     <div class="m-foot"><button class="btn" data-close>Huỷ</button><button class="btn primary" id="pfStart">Mở port-forward</button></div>`,
     box => {
@@ -71,7 +71,7 @@ async function openPortForward(n) {
         try {
           const f = await pfApi('POST', '', { kind: n.kind, namespace: n.namespace, name: n.name, port, localPort: +box.querySelector('#pfLocal').value || 0 });
           closeModal(false);
-          toast(`Đã mở 127.0.0.1:${f.localPort} → ${f.pod}:${f.targetPort}`);
+          toast(f.reused ? `Đã có sẵn port-forward tới cổng này: dùng lại 127.0.0.1:${f.localPort}` : `Đã mở 127.0.0.1:${f.localPort} → ${f.pod}:${f.targetPort}`);
           await refreshPf();
           pf.open = f.id; openPfList(); // show the remote-access options of the new forward
         } catch (x) { btn.disabled = false; btn.textContent = 'Mở port-forward'; toast(x.message, 'err'); }
@@ -84,27 +84,34 @@ function openPfList() {
   openModal(`
     <div class="m-head"><h3>Port-forward đang mở</h3><button class="icon-btn sm" data-close aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="m-body" id="pfListBody">${pfListHtml()}</div>`,
-    box => (box.classList.add('mid'), box).addEventListener('click', async e => {
+    box => (box.classList.add('mid', 'pf-wide'), box).addEventListener('click', async e => {
       if (e.target.closest('[data-close]')) { closeModal(false); return; }
       const cp = e.target.closest('[data-copy-text]');
       if (cp) { navigator.clipboard?.writeText(cp.dataset.copyText).then(() => toast('Đã sao chép')); return; }
       const rt = e.target.closest('[data-pfremote]');
       if (rt) { pf.open = pf.open === rt.dataset.pfremote ? null : rt.dataset.pfremote; box.querySelector('#pfListBody').innerHTML = pfListHtml(); return; }
       const s = e.target.closest('[data-pfstop]');
-      if (s) { try { await pfApi('DELETE', '/' + s.dataset.pfstop); await refreshPf(); box.querySelector('#pfListBody').innerHTML = pfListHtml(); } catch (x) { toast(x.message, 'err'); } }
+      if (s) {
+        s.disabled = true;
+        // already gone on the server (Kubemap restarted, stopped elsewhere): just drop it from the list
+        try { await pfApi('DELETE', '/' + s.dataset.pfstop); } catch (x) { if (!/Không có port-forward|not found|404/i.test(x.message)) toast(x.message, 'err'); }
+        await refreshPf(); box.querySelector('#pfListBody').innerHTML = pfListHtml();
+      }
     }));
 }
 
 function pfListHtml() {
   if (!pf.list.length) return '<p class="muted">Không có port-forward nào.</p>';
-  return `<table class="tbl pf-tbl"><thead><tr><th>Local</th><th>Tới</th><th>Pod</th><th></th></tr></thead><tbody>${pf.list.map(f => `<tr>
-    <td><a href="http://127.0.0.1:${f.localPort}" target="_blank" rel="noopener">127.0.0.1:${f.localPort}</a>${f.alive ? '' : ' <span class="bad">đã đóng</span>'}</td>
-    <td>${esc(f.kind)} ${esc(f.namespace)}/${esc(f.name)}:${f.port}</td><td class="sub">${esc(f.pod)}:${f.targetPort}</td>
+  return `<table class="tbl pf-tbl"><thead><tr><th>Local</th><th>Tới</th><th>Pod</th><th></th></tr></thead><tbody>${pf.list.map(f => { const st = !f.alive ? 'bad' : f.error ? 'warn' : 'ok';
+    return `<tr>
+    <td class="pf-l"><span class="pf-st ${st}" title="${!f.alive ? 'Đã đóng' : f.error ? 'Có lỗi kết nối' : 'Đang chạy'}"></span><a href="http://127.0.0.1:${f.localPort}" target="_blank" rel="noopener">127.0.0.1:${f.localPort}</a>${f.alive ? '' : ' <span class="bad">đã đóng</span>'}</td>
+    <td class="pf-t" title="${esc(f.kind + ' ' + f.namespace + '/' + f.name + ':' + f.port)}"><span class="muted">${esc(f.kind)}</span> ${esc(f.namespace)}/<b>${esc(f.name)}</b>:${f.port}</td>
+    <td class="sub pf-t" title="${esc(f.pod + ':' + f.targetPort)}">${esc(f.pod)}:${f.targetPort}</td>
     <td class="pf-act">${pf.remote?.enabled && f.alive ? `<a class="btn sm" href="${esc(remoteBase())}/pf/${esc(f.id)}/${esc(f.token)}/" target="_blank" rel="noopener noreferrer" title="Mở qua proxy HTTP (dùng được từ máy khác)">Mở qua web</a>
       <button class="btn sm ${pf.open === f.id ? 'on' : ''}" data-pfremote="${esc(f.id)}" aria-expanded="${pf.open === f.id}">Kết nối từ xa</button>` : ''}
-      <button class="btn sm" data-pfstop="${esc(f.id)}">Dừng</button></td></tr>
+      <button class="btn sm danger-outline" data-pfstop="${esc(f.id)}">Dừng</button></td></tr>
     ${f.error ? `<tr class="pf-err"><td colspan="4"><span class="pf-err-ic">!</span><div><b>Lần kết nối gần nhất bị lỗi</b><div>${esc(f.error)}</div></div></td></tr>` : ''}
-    ${pf.open === f.id ? `<tr class="pf-remote"><td colspan="4">${remoteHtml(f)}</td></tr>` : ''}`).join('')}</tbody></table>`;
+    ${pf.open === f.id ? `<tr class="pf-remote"><td colspan="4">${remoteHtml(f)}</td></tr>` : ''}`; }).join('')}</tbody></table>`;
 }
 
 async function refreshPf() {
@@ -114,6 +121,9 @@ async function refreshPf() {
   chip.querySelector('b').textContent = pf.list.length;
   chip.classList.toggle('bad', pf.list.some(f => !f.alive));
   chip.classList.toggle('warn', pf.list.some(f => f.alive && f.error));
+  // the list dialog follows the server (a restart of Kubemap ends every forward)
+  const body = document.getElementById('pfListBody');
+  if (body && !body.contains(document.activeElement) && !window.getSelection()?.toString()) body.innerHTML = pfListHtml();
 }
 
 $('pfChip').onclick = openPfList;

@@ -187,6 +187,37 @@ public class SecurityService {
     // ================================================================== RBAC
 
     /** one effective rule of a subject: where it applies (namespace or cluster-wide) and through which binding / role */
+    /**
+     * Whether Secrets are encrypted in etcd. There is no API for it, so: k3s / RKE2 record their server flags on the node
+     * (annotation k3s.io/node-args / rke2.io/node-args; RKE2 encrypts by default), kubeadm runs kube-apiserver as a static
+     * pod whose flags are visible; managed clusters (EKS, GKE, AKS…) show nothing, the provider's console does.
+     * status: on / off / unknown; how: where the answer comes from; check: a command to confirm it.
+     */
+    public record Encryption(String status, String how, String check) {}
+
+    public Encryption encryptionAtRest() {
+        for (io.fabric8.kubernetes.api.model.Node n : cache.listOf(io.fabric8.kubernetes.api.model.Node.class, null)) {
+            Map<String, String> a = n.getMetadata().getAnnotations() == null ? Map.of() : n.getMetadata().getAnnotations();
+            String k3s = a.get("k3s.io/node-args"), rke2 = a.get("rke2.io/node-args");
+            if (rke2 != null && rke2.contains("\"server\""))
+                return new Encryption(rke2.contains("--secrets-encryption=false") ? "off" : "on", "tham số server RKE2 (mặc định bật)", "sudo rke2 secrets-encrypt status");
+            if (k3s != null && k3s.contains("\"server\""))
+                return new Encryption(k3s.contains("--secrets-encryption") ? "on" : "off",
+                        k3s.contains("--secrets-encryption") ? "tham số server k3s có --secrets-encryption" : "tham số server k3s không có --secrets-encryption (mặc định tắt)",
+                        "sudo k3s secrets-encrypt status");
+        }
+        for (Pod p : cache.listOf(Pod.class, "kube-system")) {
+            if (!"kube-system".equals(p.getMetadata().getNamespace()) || p.getMetadata().getLabels() == null
+                    || !"kube-apiserver".equals(p.getMetadata().getLabels().get("component"))) continue;
+            boolean on = nzl(p.getSpec().getContainers()).stream().flatMap(c -> java.util.stream.Stream.concat(nzl(c.getCommand()).stream(), nzl(c.getArgs()).stream()))
+                    .anyMatch(x -> x.startsWith("--encryption-provider-config"));
+            return new Encryption(on ? "on" : "off", "tham số của Pod kube-apiserver (" + p.getMetadata().getName() + ")",
+                    "xem --encryption-provider-config trong /etc/kubernetes/manifests/kube-apiserver.yaml");
+        }
+        return new Encryption("unknown", "cụm không để lộ cấu hình kube-apiserver (thường là cụm managed)",
+                "EKS: envelope encryption bằng KMS · GKE: application-layer secrets encryption · AKS: KMS etcd encryption");
+    }
+
     public record Grant(String scope, String binding, String bindingKind, String role, String roleKind, List<String> verbs, List<String> apiGroups,
                         List<String> resources, List<String> resourceNames, List<String> nonResourceURLs) {}
 

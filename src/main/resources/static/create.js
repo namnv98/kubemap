@@ -59,6 +59,9 @@ spec:
       containers:
         - name: db
           image: postgres:17
+          ports:
+            - name: postgres
+              containerPort: 5432
           env:
             - name: POSTGRES_PASSWORD
               value: change-me
@@ -396,7 +399,7 @@ async function openCreate({ key = '', yaml = null, title = 'Tạo tài nguyên' 
   const ns = crDefaultNs(), names = crNamespaces();
   if (!names.includes(ns)) names.unshift(ns);
   openModal(`
-    <div class="m-head"><h3>${esc(title)}</h3><span class="m-mode edit">YAML</span>
+    <div class="m-head"><h3>${esc(title)}</h3>
       <button class="icon-btn sm" data-cr="close" aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     ${contextBar('')}
     <div class="cr-bar">
@@ -405,15 +408,19 @@ async function openCreate({ key = '', yaml = null, title = 'Tạo tài nguyên' 
         ${others.length ? `<optgroup label="Các loại khác trong cluster">${others.map(opt).join('')}</optgroup>` : ''}</select></label>
       <label>Namespace mặc định <select id="crNs" aria-label="Namespace mặc định">${names.map(n => `<option ${n === ns ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <button class="btn sm" data-cr="file">Mở file…</button><input type="file" id="crFile" accept=".yaml,.yml,.json" multiple hidden>
+      <div class="seg cr-seg" id="crSeg" role="group" aria-label="Cách nhập" hidden><button type="button" data-seg="form">Form</button><button type="button" data-seg="yaml">YAML</button></div>
     </div>
     <div class="mf-note">Nhiều object: phân cách bằng <code>---</code>. Object không ghi namespace sẽ vào namespace mặc định; loại cluster-scoped (Namespace, ClusterRole…) bỏ qua namespace. Có thể kéo thả file YAML vào ô soạn.</div>
     <div class="mf-err" id="crErr" hidden></div>
+    <div class="cf-wrap" id="cfWrap" hidden></div>
+    <div class="cf-wrap fk-host" id="crFk" hidden></div>
     <div class="mf-main"><div class="mf-editor" id="crEditor"></div></div>
     <div class="cr-res" id="crRes" hidden></div>
     <div class="m-foot"><span class="muted mf-rv">Ctrl+Enter để kiểm tra</span>
-      <select class="save-mode" id="crMode" title="Cách tạo">
-        <option value="create" ${store.get('createMode') !== 'apply' ? 'selected' : ''}>Tạo mới (lỗi nếu đã tồn tại)</option>
-        <option value="apply" ${store.get('createMode') === 'apply' ? 'selected' : ''}>Apply: tạo hoặc cập nhật (server-side apply)</option></select>
+      <input type="hidden" id="crMode" value="${store.get('createMode') === 'apply' ? 'apply' : 'create'}">
+      <div class="seg cr-mode" id="crModeSeg" role="radiogroup" aria-label="Cách tạo">
+        <button type="button" role="radio" data-crm="create" title="Báo lỗi nếu object đã tồn tại">Tạo mới</button>
+        <button type="button" role="radio" data-crm="apply" title="Tạo, hoặc cập nhật nếu đã tồn tại (server-side apply)">Tạo hoặc cập nhật</button></div>
       <button class="btn" data-cr="dry">Kiểm tra (dry-run)</button><button class="btn primary" data-cr="go">Tạo</button>
       <button class="btn primary" data-cr="close" id="crDone" hidden>Đóng</button></div>`,
     async box => {
@@ -426,6 +433,13 @@ async function openCreate({ key = '', yaml = null, title = 'Tạo tài nguyên' 
       setTimeout(() => { cr.editor.refresh(); cr.editor.focus(); }, 160);
       box.addEventListener('click', crClick);
       box.addEventListener('change', crChange);
+      crModeSync();
+      // Secret / ConfigMap: a form (createform.js) next to the YAML; a clone keeps its YAML
+      if (typeof cfShow === 'function') {
+        box.addEventListener('click', cfClick); box.addEventListener('input', cfInput); box.addEventListener('change', cfChange);
+        ['dragover', 'dragleave', 'drop'].forEach(ev => box.addEventListener(ev, cfDrag));
+        cfShow(yaml == null ? crKindOptions().get(key)?.kind : '');
+      }
       const ed = $('crEditor');
       ed.addEventListener('dragover', e => { e.preventDefault(); ed.classList.add('drop'); });
       ed.addEventListener('dragleave', () => ed.classList.remove('drop'));
@@ -433,7 +447,7 @@ async function openCreate({ key = '', yaml = null, title = 'Tạo tài nguyên' 
     },
     { wide: true, icon: '<path d="M12 5v14M5 12h14"/>', color: 'var(--accent)', guard: () => {
       // edited text not created yet: the first close only warns, a second one discards
-      if (!cr.done && !cr.closeArmed && cr.editor && cr.editor.getValue() !== cr.base) {
+      if (!cr.done && !cr.closeArmed && cr.editor && (typeof cfDirty === 'function' && cfDirty() || !cf.on && cr.editor.getValue() !== cr.base)) {
         cr.closeArmed = true; toast('Có nội dung chưa tạo — đóng lần nữa để bỏ', 'err'); return false;
       }
       return true;
@@ -447,6 +461,13 @@ function crSetText(text) {
   doc.replaceRange(text, { line: 0, ch: 0 }, { line: doc.lastLine(), ch: doc.getLine(doc.lastLine()).length });
 }
 
+/* footer: "Tạo mới" / "Tạo hoặc cập nhật"; the primary button says what it will do */
+function crModeSync() {
+  const v = $('crMode').value;
+  $('crModeSeg').querySelectorAll('[data-crm]').forEach(b => { const on = b.dataset.crm === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+  const go = $('modalBox').querySelector('[data-cr=go]'); if (go) go.textContent = v === 'apply' ? 'Apply' : 'Tạo';
+}
+
 async function crChange(e) {
   if (e.target.id === 'crKind' || e.target.id === 'crNs') {
     const dirty = cr.editor.getValue() !== cr.base;
@@ -456,8 +477,8 @@ async function crChange(e) {
     if (!text) return toast('Không lấy được mẫu cho loại này', 'err');
     crSetText(text); cr.base = text;
     if (dirty) toast('Đã thay bằng mẫu mới — Ctrl+Z để lấy lại nội dung cũ');
+    if (typeof cfShow === 'function') cfShow(crKindOptions().get(cr.key)?.kind);
   }
-  if (e.target.id === 'crMode') store.set('createMode', e.target.value);
   if (e.target.id === 'crFile') crLoadFiles(e.target.files);
 }
 
@@ -471,6 +492,10 @@ async function crLoadFiles(files) {
 }
 
 async function crClick(e) {
+  const ap = e.target.closest('[data-cr-apply]');
+  if (ap) { e.stopPropagation(); crApplyOne(+ap.dataset.crApply, ap); return; }
+  const m = e.target.closest('[data-crm]');
+  if (m) { $('crMode').value = m.dataset.crm; store.set('createMode', m.dataset.crm); crModeSync(); return; }
   const b = e.target.closest('[data-cr]');
   const row = e.target.closest('.cr-row[data-open]');
   if (row) { crOpen(JSON.parse(row.dataset.open)); return; }
@@ -483,38 +508,81 @@ async function crClick(e) {
 }
 
 async function crRun(dryRun) {
-  const yaml = cr.editor.getValue();
-  if (!yaml.trim()) return toast('Chưa có YAML', 'err');
   $('crErr').hidden = true;
+  let yaml = typeof cf !== 'undefined' && cf.on ? cfYamlForRun() : cr.editor.getValue();
+  if (yaml == null) return; // the form shows what is missing
+  // StatefulSet form, "Tạo kèm Service": its headless Service goes along (built from the form, so it follows renames)
+  if (typeof crf !== 'undefined' && crf.on && fk.kind === 'StatefulSet' && !fk.edit && fk.withSvc && fk.obj.spec?.serviceName) {
+    const svc = fkHeadless(fk.obj);
+    const has = jsyaml.loadAll(yaml, null, { schema: jsyaml.CORE_SCHEMA }).some(o => o?.kind === 'Service' && o.metadata?.name === svc.metadata.name);
+    if (!has) yaml = yaml.replace(/\s*$/, '\n') + '---\n' + fkDump(svc);
+  }
+  if (!yaml.trim()) return toast('Chưa có YAML', 'err');
   const btns = [...$('modalBox').querySelectorAll('[data-cr=dry],[data-cr=go]')];
   btns.forEach(x => { x.disabled = true; });
   let res;
   try { res = await api('POST', `create?dryRun=${dryRun}`, { yaml, namespace: $('crNs').value, mode: $('crMode').value }); }
   catch (err) { $('crErr').textContent = err.message; $('crErr').hidden = false; return; }
   finally { btns.forEach(x => { x.disabled = false; }); }
-  const ok = res.filter(r => !r.error).length, bad = res.length - ok;
+  // the documents sent, to apply one of them again ("Apply object này" on an "already exists" row)
+  cr.docs = jsyaml.loadAll(yaml, null, { schema: jsyaml.CORE_SCHEMA }).filter(o => o && typeof o === 'object');
+  cr.res = res; cr.dry = dryRun;
+  crRenderRes();
+  if (dryRun) return;
+  const bad = res.filter(r => r.error).length;
+  if (!bad) crFinish(`Đã ${$('crMode').value === 'apply' ? 'apply' : 'tạo'} ${res.length} object`);
+  else if (bad < res.length) toast(`${res.length - bad} object thành công, ${bad} lỗi`, 'err'); // errors: the dialog and the YAML stay, to fix and retry
+}
+
+const crExists = r => !!r.error && r.error.startsWith('Đã tồn tại');
+function crRenderRes() {
+  const res = cr.res, dryRun = cr.dry, ok = res.filter(r => !r.error).length, bad = res.length - ok;
   $('crRes').innerHTML = `<div class="cr-sum ${bad ? 'bad' : 'ok'}">${dryRun ? 'Kiểm tra (dry-run, chưa thay đổi gì)' : 'Kết quả'}: <b>${ok}</b>/${res.length} hợp lệ${bad ? ` · <b>${bad}</b> lỗi` : ''}</div>`
-    + res.map(r => {
+    + res.map((r, i) => {
       const k = { kind: r.kind || '?' }, target = (r.namespace ? r.namespace + '/' : '') + (r.name || '?');
       const open = !dryRun && !r.error ? `data-open='${esc(JSON.stringify({ kind: r.kind, namespace: r.namespace || '', name: r.name, apiVersion: r.apiVersion }))}' title="Mở chi tiết"` : '';
+      const apply = !dryRun && crExists(r) && crDoc(r) ? `<button class="btn sm" data-cr-apply="${i}" title="Server-side apply: cập nhật object đang có theo YAML này">Apply object này</button>` : '';
       return `<div class="cr-row ${r.error ? 'err' : 'ok'}" ${open}>
         <span class="k" style="--c:${kindInfo(k).color}">${icon(iconKind(k))}</span><span class="kd">${esc(r.kind || '?')}</span><span class="nm">${esc(target)}</span>
-        <span class="st">${r.error ? esc(r.error) : (dryRun ? 'sẽ ' : 'đã ') + (CR_ACTION[r.action] || r.action)}</span></div>`;
+        <span class="st">${r.error ? esc(r.error) : (dryRun ? 'sẽ ' : 'đã ') + (CR_ACTION[r.action] || r.action)}</span>${apply}</div>`;
     }).join('');
   $('crRes').hidden = false;
-  if (dryRun) return;
-  if (!bad) {
-    toast(`Đã ${$('crMode').value === 'apply' ? 'apply' : 'tạo'} ${ok} object`);
-    // one object: straight to it; several: the list stays, "Tạo" becomes "Đóng" (a second click would only say "exists")
-    if (res.length === 1) return crOpen({ kind: res[0].kind, namespace: res[0].namespace || '', name: res[0].name, apiVersion: res[0].apiVersion });
-    crDoneState(true);
-  } else if (ok) toast(`${ok} object thành công, ${bad} lỗi`, 'err'); // errors: the dialog and the YAML stay, to fix and retry
+}
+/* the document a result came from (same kind and name; the namespace may have been filled in by the server) */
+const crDoc = r => (cr.docs || []).find(o => o.kind === r.kind && o.metadata?.name === r.name && (!o.metadata?.namespace || !r.namespace || o.metadata.namespace === r.namespace));
+
+/* apply one "already exists" object again; when nothing is left failing, done */
+async function crApplyOne(i, btn) {
+  const r = cr.res[i], doc = crDoc(r);
+  if (!doc) return;
+  btn.disabled = true;
+  try {
+    const [x] = await api('POST', 'create?dryRun=false', { yaml: fkDump(doc), namespace: $('crNs').value, mode: 'apply' });
+    if (x.error) {
+      // shown on the row (the button goes: retrying the same YAML gives the same answer)
+      const fixed = /immutable|Forbidden: updates to/i.test(x.error)
+        ? ' → Có trường không đổi được trên object đang có (volumeClaimTemplates, selector…): sửa YAML cho khớp, hoặc xoá object rồi tạo lại.' : '';
+      cr.res[i] = { ...r, error: 'Apply lỗi: ' + x.error + fixed };
+      crRenderRes(); toast('Apply lỗi', 'err');
+      return;
+    }
+    cr.res[i] = x;
+  } catch (err) { toast(err.message, 'err'); btn.disabled = false; return; }
+  crRenderRes();
+  if (!cr.res.some(x => x.error)) crFinish(`Đã xong ${cr.res.length} object`);
+}
+
+/* every object went through: close the dialog and show the first one (a workload rather than its Service) */
+function crFinish(msg) {
+  toast(msg);
+  const r = cr.res[0];
+  crOpen({ kind: r.kind, namespace: r.namespace || '', name: r.name, apiVersion: r.apiVersion });
 }
 
 /* after a successful create of several objects: only "Đóng" (and the clickable results) */
 function crDoneState(on) {
   cr.done = on;
-  ['crMode'].forEach(id => { $(id).hidden = on; });
+  $('crModeSeg').hidden = on;
   $('modalBox').querySelectorAll('[data-cr=dry],[data-cr=go]').forEach(b => { b.hidden = on; });
   $('crDone').hidden = !on;
   if (on) $('crDone').focus();
@@ -538,3 +606,23 @@ async function openClone(n) {
   catch (e) { return toast(e.message, 'err'); }
   openCreate({ key: n.group ? `${n.group}/${n.kind}` : n.kind, yaml: m.yaml, title: `Nhân bản ${n.kind} ${n.name}` });
 }
+
+/* a broken reference ("Tham chiếu bị gãy"): create the missing object, prefilled from what points to it
+   (the headless Service of a StatefulSet: its selector and ports; otherwise the kind's template under that name) */
+async function crMissing(id) {
+  const g = state.graph || { nodes: [], edges: [] }, n = g.nodes.find(x => x.id === id);
+  if (!n) return;
+  const refs = g.edges.filter(e => e.target === id || e.source === id).map(e => g.nodes.find(x => x.id === (e.target === id ? e.source : e.target))).filter(Boolean);
+  let obj = null;
+  const sts = n.kind === 'Service' && refs.find(r => r.kind === 'StatefulSet');
+  if (sts) {
+    try {
+      const m = await api('GET', 'manifest?' + new URLSearchParams({ kind: 'StatefulSet', namespace: sts.namespace, name: sts.name, clean: true, status: false }));
+      obj = fkHeadless(jsyaml.load(m.yaml, { schema: jsyaml.CORE_SCHEMA }));
+    } catch { /* the template below */ }
+  }
+  if (!obj) obj = jsyaml.load(CREATE_TEMPLATES[n.kind].replaceAll('NS', n.namespace || 'default'), { schema: jsyaml.CORE_SCHEMA });
+  obj.metadata = { ...obj.metadata, name: n.name, ...(n.namespace ? { namespace: n.namespace } : {}) };
+  openCreate({ key: n.kind, yaml: fkDump(obj), title: `Tạo ${n.kind} ${n.name}` });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-mk-missing]'); if (b) crMissing(b.dataset.mkMissing); });

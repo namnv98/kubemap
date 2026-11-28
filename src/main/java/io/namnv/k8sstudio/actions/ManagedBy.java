@@ -52,16 +52,33 @@ public class ManagedBy {
         // --- Flux
         String ks = labels.get("kustomize.toolkit.fluxcd.io/name");
         if (ks != null) return Optional.of(new Manager("Flux", labels.getOrDefault("kustomize.toolkit.fluxcd.io/namespace", "") + "/" + ks,
-                "Kustomization của Flux sẽ đưa object về đúng như Git ở lần reconcile tới (mặc định vài phút).", false));
+                "Kustomization của Flux sẽ đưa object về đúng như Git ở lần reconcile tới (theo spec.interval).", false));
         String hr = labels.get("helm.toolkit.fluxcd.io/name");
         if (hr != null) return Optional.of(new Manager("Flux", labels.getOrDefault("helm.toolkit.fluxcd.io/namespace", "") + "/" + hr,
-                "HelmRelease của Flux sẽ ghi đè thay đổi ở lần reconcile tới.", false));
+                "HelmRelease của Flux sẽ ghi đè thay đổi tay ở lần upgrade tới, hoặc ngay lần reconcile tới nếu bật driftDetection.", false));
 
         // --- Helm
         String release = ann.get("meta.helm.sh/release-name");
         if (release != null || "Helm".equals(labels.get("app.kubernetes.io/managed-by")))
             return Optional.of(new Manager("Helm", release != null ? release : instance,
                     "Lần `helm upgrade` tới sẽ ghi đè thay đổi tay (Helm 3 có thể giữ lại nếu field đó không có trong chart).", false));
+
+        // --- secret operators: the value lives elsewhere, so say where to change it
+        for (OwnerReference r : o.getMetadata().getOwnerReferences() == null ? java.util.List.<OwnerReference>of() : o.getMetadata().getOwnerReferences()) {
+            String group = r.getApiVersion() == null ? "" : r.getApiVersion().split("/")[0];
+            if (group.equals("external-secrets.io"))
+                return Optional.of(new Manager("External Secrets", r.getKind() + "/" + r.getName(),
+                        "Giá trị được đồng bộ từ kho bí mật mà SecretStore trỏ tới (Vault, AWS…) theo refreshInterval: sửa ở đây sẽ bị ghi đè, hãy sửa trong kho đó.", true));
+            if (group.equals("secrets.hashicorp.com"))
+                return Optional.of(new Manager("Vault Secrets Operator", r.getKind() + "/" + r.getName(),
+                        "Giá trị được đồng bộ từ Vault: sửa ở đây sẽ bị ghi đè, hãy sửa trong Vault.", true));
+            if (group.equals("bitnami.com") && "SealedSecret".equals(r.getKind()))
+                return Optional.of(new Manager("Sealed Secrets", r.getKind() + "/" + r.getName(),
+                        "Secret được giải mã từ SealedSecret: sửa ở đây sẽ bị ghi đè, hãy tạo lại SealedSecret (kubeseal) và cập nhật trong Git.", true));
+        }
+        if ("true".equals(labels.get("reconcile.external-secrets.io/managed")))
+            return Optional.of(new Manager("External Secrets", "ExternalSecret",
+                    "Giá trị được đồng bộ từ kho bí mật (Vault, AWS…): sửa ở đây sẽ bị ghi đè, hãy sửa trong kho đó.", true));
 
         // --- owned by a controller (Pod of a ReplicaSet, ReplicaSet of a Deployment, Job of a CronJob…)
         for (OwnerReference r : o.getMetadata().getOwnerReferences() == null ? java.util.List.<OwnerReference>of() : o.getMetadata().getOwnerReferences()) {

@@ -121,8 +121,14 @@ $('grid').innerHTML = `
         <div class="search sm"><svg class="i lead" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
           <input id="gvQ" type="search" placeholder="Tìm… hoặc ns:shop  restarts>3  app=cart" autocomplete="off" aria-label="Tìm và lọc trong bảng"></div>
         <div class="gv-helpw"><button class="icon-btn sm" id="gvHelpBtn" title="Cú pháp lọc" aria-expanded="false">?</button><div class="gv-pop gv-help" id="gvHelp" hidden></div></div>
-        <div class="seg gv-hf" id="gvHealth" role="group" aria-label="Lọc theo tình trạng"></div>
-        <div class="gv-nsw" id="gvNsWrap"></div>
+        <div class="gv-sent" id="gvSent" aria-label="Bộ lọc">
+          <span class="sw">Hiện</span><b class="stok kind" id="gvSentKind"></b>
+          <span class="sw" id="gvSentIn">trong</span><div class="gv-nsw" id="gvNsWrap"></div>
+          <span class="sw">có tình trạng</span><div class="gv-hw"><button class="stok" id="gvHBtn" aria-expanded="false" aria-haspopup="true"></button>
+            <div class="gv-pop gv-hpop" id="gvHPop" hidden><div class="gv-hf" id="gvHealth" role="group" aria-label="Lọc theo tình trạng"></div><div class="gv-popf"><button class="linkbtn" data-hfany>Bất kỳ</button><span class="muted">chọn được nhiều</span></div></div></div>
+          <span class="sw">sắp theo</span><div class="gv-sw"><button class="stok" id="gvSortBtn" aria-expanded="false" aria-haspopup="true"></button>
+            <div class="gv-pop gv-spop" id="gvSortPop" hidden></div></div>
+        </div>
         <div class="gv-colw" id="gvColWrap"></div>
         <span class="gv-count" id="gvCount"></span>
         <div class="spacer"></div>
@@ -562,14 +568,24 @@ function paintGrid() {
 
 /* health segment, namespace picker, help, and the row of active-filter chips */
 function renderGridFilters(tab, nsCounts, toks, hc, nsCol) {
+  // the filter sentence: "Hiện <kind> trong <namespaces> có tình trạng <health> sắp theo <column>"
+  $('gvSentKind').innerHTML = ($('gvTitle').querySelector('.k')?.outerHTML || '') + esc($('gvTitle').querySelector('b')?.textContent || '');
+  $('gvSentIn').hidden = !nsCol;
+  if ($('gvInfoWrap').parentElement !== $('gvSent')) $('gvSentKind').after($('gvInfoWrap')); // "what is this kind?" next to its name
+  $('gvHBtn').innerHTML = `<span class="tdots">${(gv.health.size ? HF.filter(([h]) => gv.health.has(h)) : HF).map(([h]) => `<i style="background:var(--${h})"></i>`).join('')}</span>`
+    + (gv.health.size ? HF.filter(([h]) => gv.health.has(h)).map(([, l]) => l).join(', ') : 'bất kỳ') + TOK_CARET;
+  $('gvHBtn').classList.toggle('set', gv.health.size > 0); $('gvHBtn').setAttribute('aria-expanded', String(!!gv.hOpen)); $('gvHPop').hidden = !gv.hOpen;
+  const s0 = sortsFor(tab)[0];
+  $('gvSortBtn').innerHTML = TOK_SORT + (s0 ? `${esc(gridColLabel(s0[0]))} ${s0[1] > 0 ? '↑' : '↓'}${sortsFor(tab).length > 1 ? ` +${sortsFor(tab).length - 1}` : ''}` : 'mặc định') + TOK_CARET;
+  $('gvSortBtn').classList.toggle('set', !!s0); $('gvSortBtn').setAttribute('aria-expanded', String(!!gv.sortOpen)); $('gvSortPop').hidden = !gv.sortOpen;
+  if (gv.sortOpen) renderSortPop(tab);
   $('gvHealth').innerHTML = HF.map(([h, l]) => `<button data-hf="${h}" class="${gv.health.has(h) ? 'on' : ''}" aria-pressed="${gv.health.has(h)}" ${hc[h] ? '' : 'disabled'}>
-    <span class="dot" style="background:var(--${h})"></span>${l}<span class="hn">${hc[h]}</span></button>`).join('');
+    <span class="dot" style="background:var(--${h})"></span><span class="hl">${l}<span class="hn">${hc[h]}</span></span></button>`).join('');
   if (nsCol) {
     const counts = new Map(Object.entries(nsCounts || {}));
     const list = [...counts.keys()].sort(coll.compare).filter(x => !gv.nsQ || x.toLowerCase().includes(gv.nsQ.toLowerCase()));
     const label = !gv.ns.size ? 'Mọi namespace' : gv.ns.size === 1 ? [...gv.ns][0] : `${gv.ns.size} namespace`;
-    $('gvNsWrap').innerHTML = `<button class="gv-nsbtn ${gv.ns.size ? 'on' : ''}" id="gvNsBtn" aria-expanded="${gv.nsOpen}" title="Lọc theo namespace">
-        <svg class="i" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4M3 17l9 4 9-4"/></svg><span>${esc(label)}</span><svg class="i caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    $('gvNsWrap').innerHTML = `<button class="stok gv-nsbtn ${gv.ns.size ? 'set' : ''}" id="gvNsBtn" aria-expanded="${gv.nsOpen}" title="Lọc theo namespace"><svg class="i ti" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4M3 17l9 4 9-4"/></svg>${esc(gv.ns.size ? label : 'mọi namespace')}${TOK_CARET}</button>
       ${gv.nsOpen ? `<div class="gv-pop gv-nspop"><input id="gvNsQ" type="search" placeholder="Tìm namespace…" value="${esc(gv.nsQ)}" autocomplete="off">
         <div class="gv-nslist">${list.map(x => `<label><input type="checkbox" data-nsv="${esc(x)}" ${gv.ns.has(x) ? 'checked' : ''}><span>${esc(x || '(không có)')}</span><small>${counts.get(x)}</small></label>`).join('') || '<p class="muted">Không có</p>'}</div>
         <div class="gv-popf"><button class="linkbtn" data-nsall>Bỏ chọn</button><span class="muted">${gv.ns.size || 'Không'} đã chọn</span></div></div>` : ''}`;
@@ -579,8 +595,20 @@ function renderGridFilters(tab, nsCounts, toks, hc, nsCol) {
     ...[...gv.health].map(h => `<span class="fchip"><span class="fk">tình trạng</span>${esc(HF.find(x => x[0] === h)[1])}<button data-fhealth="${h}" aria-label="Bỏ">×</button></span>`),
     ...[...gv.ns].map(x => `<span class="fchip"><span class="fk">ns</span>${esc(x || '(không có)')}<button data-fns="${esc(x)}" aria-label="Bỏ">×</button></span>`),
   ];
-  $('gvActive').hidden = !chips.length;
-  $('gvActive').innerHTML = chips.length ? `<span class="fl">Lọc</span>${chips.join('')}<button class="linkbtn" data-fclear>Xoá lọc</button>` : '';
+  // the filter sentence above already shows namespace / status; the old row of filter chips is no longer drawn
+  $('gvActive').hidden = true; $('gvActive').innerHTML = '';
+}
+const TOK_CARET = '<svg class="i caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+const TOK_SORT = '<svg class="i ti" viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>';
+/* a column's header text (the table is the source of truth for which columns this kind has) */
+const gridColLabel = c => ({ name: 'tên', namespace: 'namespace', status: 'trạng thái', age: 'tuổi' })[c]
+  || ($('gvWrap').querySelector(`th[data-sort="${CSS.escape(c)}"]`)?.textContent.replace(/[↑↓↕]/g, '').trim().toLowerCase() || c);
+function renderSortPop(tab) {
+  const cols = [...$('gvWrap').querySelectorAll('th[data-sort]')].map(th => th.dataset.sort);
+  const cur = sortsFor(tab);
+  $('gvSortPop').innerHTML = `<div class="gv-sortl">${['', ...cols].map(c => { const on = c ? cur[0]?.[0] === c : !cur.length;
+    return `<button class="${on ? 'on' : ''}" data-sortto="${esc(c)}">${c ? esc(gridColLabel(c)) : 'mặc định (namespace, tên)'}${on && c ? `<span>${cur[0][1] > 0 ? 'tăng dần ↑' : 'giảm dần ↓'}</span>` : ''}</button>`; }).join('')}</div>
+    <div class="gv-popf"><span class="muted">Bấm lần nữa để đảo chiều · Shift+bấm tiêu đề cột để thêm tiêu chí phụ</span></div>`;
 }
 const HELP = [['ns:shop', 'namespace chứa “shop”'], ['status:crash', 'trạng thái / lý do chứa “crash”'], ['-kube', 'loại trừ mọi thứ chứa “kube”'],
   ['app=cart', 'label app đúng bằng cart'], ['tier!=api', 'label tier khác api'], ['restarts>3', 'so sánh số (restarts, keys…)'],
@@ -685,7 +713,8 @@ function appNavTop(nq) {
   if (hitNav(nq, 'Sơ đồ quan hệ')) items.push(navItem('data-appv="graph"', { on: graphOn, c: '#8b5cf6', svg: NAV_GRAPH, label: 'Sơ đồ quan hệ' }));
   if (typeof tl !== 'undefined' && hitNav(nq, 'Sự kiện')) items.push(navItem('data-appv="timeline"', { on: tlOn, c: '#6366f1', svg: NAV_TL, label: 'Sự kiện' }));
   items.push(...appNavHelm(nq)); // Helm releases: a view, not a kind
-  return navSection('Tổng quan', items, { cur: graphOn || tlOn || (typeof hm !== 'undefined' && hm.open) });
+  if (typeof rg !== 'undefined' && hitNav(nq, 'Registry')) items.push(navItem('data-appv="registry"', { on: rg.open, c: '#0ea5e9', svg: RG_IC.reg, label: 'Registry' }));
+  return navSection('Tổng quan', items, { cur: graphOn || tlOn || (typeof hm !== 'undefined' && hm.open) || (typeof rg !== 'undefined' && rg.open) });
 }
 /* Helm releases: an entry of "Tổng quan" (a view, not a kind) */
 function appNavHelm(nq) {
@@ -710,7 +739,7 @@ function gridRestoreAnchor(wrap, a) {
   if (tr) wrap.scrollTop += tr.getBoundingClientRect().top - a.top - a.off;
 }
 
-function gridKind(k) { gv.kind = k; gv.page = 0; gv.cursor = 0; store.set('grid2.kind', k); renderGrid(); }
+function gridKind(k) { gv.kind = k; gv.page = 0; gv.cursor = 0; gv.cursorId = null; store.set('grid2.kind', k); renderGrid(); }
 
 function setGrid(open) {
   gv.open = open;
@@ -768,6 +797,13 @@ $('grid').addEventListener('click', e => {
     if (next.length) gv.sorts[gv.tab] = next; else delete gv.sorts[gv.tab];
     store.set('grid2.sorts', JSON.stringify(gv.sorts)); gv.page = 0; renderGrid(); return;
   }
+  if (e.target.closest('#gvHBtn')) { gv.hOpen = !gv.hOpen; gv.sortOpen = false; renderGrid(); return; }
+  if (e.target.closest('#gvSortBtn')) { gv.sortOpen = !gv.sortOpen; gv.hOpen = false; renderGrid(); return; }
+  if (e.target.closest('[data-hfany]')) { gv.health.clear(); gv.hOpen = false; gv.page = 0; renderGrid(); return; }
+  const so = e.target.closest('[data-sortto]');
+  if (so) { const c = so.dataset.sortto, cur = sortsFor(gv.tab)[0];
+    if (!c) delete gv.sorts[gv.tab]; else gv.sorts[gv.tab] = [[c, cur?.[0] === c ? -cur[1] : 1]];
+    store.set('grid2.sorts', JSON.stringify(gv.sorts)); gv.page = 0; renderGrid(); return; }
   const hf = e.target.closest('[data-hf]');
   if (hf) { const h = hf.dataset.hf; gv.health.has(h) ? gv.health.delete(h) : gv.health.add(h); gv.page = 0; renderGrid(); return; }
   if (e.target.closest('#gvColBtn')) { gv.colOpen = !gv.colOpen; renderGrid(); return; }
@@ -798,12 +834,14 @@ $('grid').addEventListener('click', e => {
   if (e.target.closest('[data-fclear]')) { gv.q = ''; $('gvQ').value = ''; gv.health.clear(); gv.ns.clear(); gv.page = 0; renderGrid(); return; }
   const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
+  // the clicked row gets the cursor (by id too: the redraw below puts the cursor back on gv.cursorId)
   gv.cursor = gv.rows.findIndex(n => n.id === tr.dataset.id);
+  gv.cursorId = tr.dataset.id;
   const ra = e.target.closest('[data-row]');
   if (ra?.dataset.row === 'logs') { openLogsFor(tr.dataset.id); return; }
   gridOpen(ra ? ra.dataset.row : undefined);
 });
-$('gvQ').addEventListener('input', e => { gv.q = e.target.value.trim(); gv.page = 0; gv.cursor = 0; renderGrid(); });
+$('gvQ').addEventListener('input', e => { gv.q = e.target.value.trim(); gv.page = 0; gv.cursor = 0; gv.cursorId = null; renderGrid(); });
 $('gvQ').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); e.target.value = ''; gv.q = ''; renderGrid(); $('gvWrap').focus(); } if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); $('gvWrap').focus(); } });
 $('grid').addEventListener('input', e => { if (e.target.id === 'gvNsQ') { gv.nsQ = e.target.value; const pos = e.target.selectionStart; renderGrid(); const q = $('gvNsQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } } });
 /* drag & drop to reorder columns in the picker */
@@ -819,6 +857,8 @@ $('grid').addEventListener('dragend', () => { if (!gv.dragCol) return; gv.dragCo
 document.addEventListener('pointerdown', e => {
   if (gv.colOpen && !e.target.closest('#gvColWrap')) { gv.colOpen = false; renderGrid(); }
   if (gv.nsOpen && !e.target.closest('#gvNsWrap')) { gv.nsOpen = false; renderGrid(); }
+  if (gv.hOpen && !e.target.closest('.gv-hw')) { gv.hOpen = false; renderGrid(); }
+  if (gv.sortOpen && !e.target.closest('.gv-sw')) { gv.sortOpen = false; renderGrid(); }
   if (gv.info && !e.target.closest('#gvInfoWrap')) toggleKindInfo(false);
   if (gv.help && !e.target.closest('.gv-helpw')) { gv.help = false; $('gvHelp').hidden = true; $('gvHelpBtn').setAttribute('aria-expanded', 'false'); }
 });

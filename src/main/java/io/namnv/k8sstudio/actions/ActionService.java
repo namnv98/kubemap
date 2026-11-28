@@ -147,6 +147,46 @@ public class ActionService {
 
     public record WorkloadRef(String kind, String name) {}
 
+    /** the Deployments / StatefulSets / DaemonSets whose pods read this ConfigMap or Secret (env, envFrom, volumes) */
+    public List<WorkloadRef> consumers(String kind, String ns, String name) {
+        boolean cm = "ConfigMap".equals(kind);
+        if (!cm && !"Secret".equals(kind)) throw new ActionException(400, "Chỉ tìm được cho ConfigMap / Secret");
+        List<WorkloadRef> out = new ArrayList<>();
+        for (var d : cache.listOf(io.fabric8.kubernetes.api.model.apps.Deployment.class, ns))
+            if (uses(d.getSpec().getTemplate().getSpec(), cm, name)) out.add(new WorkloadRef("Deployment", d.getMetadata().getName()));
+        for (var d : cache.listOf(io.fabric8.kubernetes.api.model.apps.StatefulSet.class, ns))
+            if (uses(d.getSpec().getTemplate().getSpec(), cm, name)) out.add(new WorkloadRef("StatefulSet", d.getMetadata().getName()));
+        for (var d : cache.listOf(io.fabric8.kubernetes.api.model.apps.DaemonSet.class, ns))
+            if (uses(d.getSpec().getTemplate().getSpec(), cm, name)) out.add(new WorkloadRef("DaemonSet", d.getMetadata().getName()));
+        return out;
+    }
+
+    private static boolean uses(io.fabric8.kubernetes.api.model.PodSpec s, boolean cm, String name) {
+        if (s == null) return false;
+        for (var v : nzl(s.getVolumes())) {
+            if (cm ? v.getConfigMap() != null && name.equals(v.getConfigMap().getName()) : v.getSecret() != null && name.equals(v.getSecret().getSecretName()))
+                return true;
+            if (v.getProjected() != null) for (var p : nzl(v.getProjected().getSources()))
+                if (cm ? p.getConfigMap() != null && name.equals(p.getConfigMap().getName()) : p.getSecret() != null && name.equals(p.getSecret().getName()))
+                    return true;
+        }
+        List<io.fabric8.kubernetes.api.model.Container> all = new ArrayList<>(nzl(s.getContainers()));
+        all.addAll(nzl(s.getInitContainers()));
+        for (var c : all) {
+            for (var e : nzl(c.getEnv())) {
+                var f = e.getValueFrom();
+                if (f != null && (cm ? f.getConfigMapKeyRef() != null && name.equals(f.getConfigMapKeyRef().getName())
+                        : f.getSecretKeyRef() != null && name.equals(f.getSecretKeyRef().getName()))) return true;
+            }
+            for (var e : nzl(c.getEnvFrom()))
+                if (cm ? e.getConfigMapRef() != null && name.equals(e.getConfigMapRef().getName()) : e.getSecretRef() != null && name.equals(e.getSecretRef().getName()))
+                    return true;
+        }
+        return false;
+    }
+
+    private static <T> List<T> nzl(List<T> l) { return l == null ? List.of() : l; }
+
     /**
      * Replaces the ConfigMap's data. resourceVersion makes it an optimistic update: if someone changed the
      * ConfigMap since the editor loaded it, the API server answers 409 and nothing is overwritten.

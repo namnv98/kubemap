@@ -14,6 +14,9 @@ const hm = { open: false, list: [], sel: null, detail: null, tab: store.get('hel
 $('helm').innerHTML = `
   <div class="tl-bar">
     <div class="hm-title"><span class="hm-logo">${HELM_ICON()}</span>Helm releases</div>
+    <div class="gv-infow hm-infow" id="hmInfoWrap"><button class="icon-btn sm gv-ibtn" id="hmInfoBtn" aria-expanded="false" aria-controls="hmInfo"
+      title="Helm là gì?"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
+      <div class="gv-pop gv-kinfo" id="hmInfo" role="dialog" aria-label="Giải thích Helm" hidden></div></div>
     <div class="search sm"><svg class="i lead" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="hmQ" type="search" placeholder="Lọc theo tên, chart…" autocomplete="off" aria-label="Lọc release"></div>
     <div class="seg gv-hf" id="hmHealth" role="group" aria-label="Lọc theo trạng thái"></div>
@@ -28,6 +31,102 @@ $('helm').innerHTML = `
     <div class="hm-list" id="hmList" tabindex="0" aria-label="Release"></div>
   </div>
   <div class="gv-foot"><kbd>j</kbd>/<kbd>k</kbd> di chuyển · <kbd>Enter</kbd> mở chi tiết · <kbd>[</kbd>/<kbd>]</kbd> trang · <kbd>Esc</kbd> đóng chi tiết</div>`;
+
+/* the (i) popover: what Helm, a chart, values, a release and a revision are; same frame as the grid's kind docs (grid.js) */
+const HELM_DOC = {
+  what: 'Helm là trình quản lý gói cho Kubernetes: thay vì tự viết và apply từng file YAML, bạn cài cả một ứng dụng (nhiều Deployment, Service, ConfigMap…) bằng một lệnh, rồi nâng cấp, rollback hoặc gỡ nó như một khối.',
+  terms: [
+    ['Chart', 'gói cài đặt: các file YAML mẫu (template) có chỗ trống, kèm values mặc định. Lấy từ một repo Helm hoặc OCI registry.'],
+    ['Values', 'các tuỳ chọn bạn đưa khi cài (file -f values.yaml, hoặc --set key=value). Values của bạn ghi đè values mặc định của chart.'],
+    ['Render', 'Helm điền values vào template để ra YAML thật, rồi gửi lên cluster.'],
+    ['Release', 'một bản đã cài của chart: có tên riêng, nằm trong một namespace, gồm mọi object mà template sinh ra, loại nào cũng được (Deployment, Service, Ingress, ConfigMap, Secret, PVC, RBAC, CRD…). Cùng một chart cài hai lần với hai tên là hai release độc lập.'],
+    ['Revision', 'mỗi lần install (revision 1), upgrade hoặc rollback tạo một revision mới, số tăng dần. Rollback về bản 3 không quay lại số 3 mà tạo revision mới có nội dung của bản 3.'],
+  ],
+  like: 'Như apt hay npm cho Kubernetes: chart là gói, values là các tuỳ chọn khi cài, release là một bản đã cài trên máy.',
+  // laid out so no arrow runs through a box (diagram.js draws one elbow per arrow):
+  //            Secret        Deployment
+  //   Repo → Chart → Release → Service
+  //            Values        Loại khác
+  graph: { nodes: [['Repo', 'helm repo / OCI registry', 1, 0], ['Chart', 'template + values mặc định', 1, 1], ['Values', 'tuỳ chọn của bạn (-f, --set)', 2, 1],
+      ['Release', 'bản đã cài: tên + namespace', 1, 2], ['Secret', 'sh.helm.release.v1.…: values + manifest của mỗi revision', 0, 1],
+      ['Deployment', 'hoặc StatefulSet, DaemonSet, Job…', 0, 3], ['Service', 'hoặc Ingress, Gateway…', 1, 3],
+      ['Loại khác', 'ConfigMap, Secret, PVC, ServiceAccount, RBAC, HPA, CRD…', 2, 3]],
+    edges: [[0, 1, 'tải chart'], [2, 1, 'ghi đè values mặc định'], [1, 3, 'render + cài'], [3, 4, 'lưu lịch sử', 'v'],
+      [3, 5, 'gồm', 'v'], [3, 6, 'gồm'], [3, 7, 'gồm', 'v']] },
+  use: ['Xem chart, phiên bản chart / app và trạng thái của từng release', 'Xem lịch sử revision, so sánh hai revision, xem values đã dùng, manifest đã render và NOTES',
+    'Rollback về revision trước khi bản mới lỗi; gỡ release', 'Cài chart mới từ repo (nút Cài chart), thêm repo có đăng nhập'],
+  tips: ['failed: lần install / upgrade gần nhất lỗi, object có thể đã đổi một phần; xem Events của các object rồi rollback về revision deployed gần nhất',
+    'pending-upgrade / pending-rollback kéo dài (helm bị ngắt giữa chừng) chặn mọi thao tác sau ("another operation is in progress"): rollback về revision trước. pending-install (lần cài đầu, chưa có bản trước): gỡ release rồi cài lại',
+    'Sửa tay object do Helm tạo (kubectl edit) sẽ bị đặt lại ở lần upgrade sau với các trường có trong chart: hãy sửa values rồi upgrade',
+    'Values có thể chứa mật khẩu: Kubemap chỉ tải khi bạn bấm xem, và che giá trị Secret trong manifest',
+    'Gỡ release xoá các object nó tạo, trừ CRD cài từ thư mục crds/, PVC sinh từ volumeClaimTemplates của StatefulSet và object có annotation helm.sh/resource-policy: keep',
+    'Lịch sử lưu mặc định trong Secret (loại helm.sh/release.v1) ở namespace của release; HELM_DRIVER=configmap thì lưu trong ConfigMap',
+    'Số revision giữ lại do --history-max quyết định (mặc định 10); revision cũ hơn bị xoá, không rollback về được',
+    'App deploy chart bằng Argo CD không có trong danh sách này (xem mục Argo CD bên dưới). HelmRelease của Flux thì chạy Helm thật nên có ở đây'],
+  argo: {
+    intro: 'Argo CD không chạy helm install: nó chạy helm template để render ra YAML rồi tự apply. Vì vậy không có release, không có Secret lịch sử, helm list không thấy; lịch sử và rollback nằm ở Argo CD (History của Application) và Git. Values được ghi đè trong Application, ở spec.source.helm:',
+    map: [['valueFiles', '-f values-prod.yaml', 'Danh sách file values, đường dẫn tính trong repo / chart của source'],
+      ['values', '-f (nội dung viết thẳng)', 'Nội dung values viết thẳng vào Application, dạng một chuỗi YAML'],
+      ['valuesObject', '-f (nội dung viết thẳng)', 'Như values nhưng là object YAML thật (dễ đọc, dễ diff); có cả hai thì valuesObject thắng'],
+      ['parameters', '--set image.tag=1.27.3', 'Từng cặp name / value; ưu tiên cao nhất']],
+    order: 'Thứ tự ưu tiên (sau thắng trước): values mặc định của chart → valueFiles → values / valuesObject → parameters.',
+    ex: `spec:
+  source:
+    repoURL: https://charts.bitnami.com/bitnami
+    chart: nginx
+    targetRevision: 18.1.0
+    helm:
+      valueFiles:          # ≈ -f
+        - values-prod.yaml
+      valuesObject:        # values viết thẳng
+        replicaCount: 3
+      parameters:          # ≈ --set, ưu tiên cao nhất
+        - name: image.tag
+          value: "1.27.3"`,
+  },
+  rel: ['Secret', 'Deployment', 'StatefulSet', 'Service', 'ConfigMap', 'CustomResourceDefinition'],
+  doc: 'https://helm.sh/docs/intro/using_helm/',
+};
+hm.info = false;
+Object.assign(ICONS, {
+  Repo: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/>',
+  Chart: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  Values: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  Release: '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M4.6 19.4l2.8-2.8M16.6 7.4l2.8-2.8"/>',
+});
+function toggleHelmInfo(on) {
+  hm.info = on; $('hmInfo').hidden = !on; $('hmInfoBtn').setAttribute('aria-expanded', String(on));
+  if (!on) return;
+  const d = HELM_DOC, kinds = (typeof gv !== 'undefined' && gv.infoKinds) || new Map();
+  const list = (ic, t, xs) => `<div class="ki-s ki-${ic}">${piHead(ic, t)}<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  const rel = d.rel.map(r => { const tab = kinds.get(r), c = (KINDS[r] || {}).color || 'var(--accent)';
+    return tab ? `<button class="ki-rel" data-hkgo="${esc(tab)}" style="--c:${c}" title="Xem danh sách ${esc(r)}">${icon(r)}${esc(r)}</button>`
+      : `<span class="ki-rel off" style="--c:${c}">${icon(r)}${esc(r)}</span>`; }).join('');
+  const flow = typeof kdHtml === 'function' ? kdHtml(d.graph, 'Release', null) : '';
+  $('hmInfo').innerHTML = `<div class="ki-top"><span class="k" style="--c:#0f62fe">${HELM_ICON()}</span>
+      <div><b>Helm release</b><span class="ki-tags"><span class="ki-tag">Trình quản lý gói</span><span class="ki-tag">Helm 3</span></span></div>
+      <button class="icon-btn sm ki-x" data-hkclose title="Đóng (Esc)" aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="ki-body">
+      <p class="ki-what">${esc(d.what)}</p>
+      <dl class="hm-terms">${d.terms.map(([t, x]) => `<dt>${esc(t)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
+      ${piLike(d.like)}
+      ${flow ? `<div class="ki-s ki-dia">${piHead('dia', 'Cách các phần nối với nhau')}<div class="ki-box hm-dia">${flow}</div></div>` : ''}
+      <div class="ki-cols">${list('use', 'Dùng khi', d.use)}${list('tip', 'Lưu ý', d.tips)}</div>
+      <div class="ki-s hm-argo"><h4 class="pi-h"><span>Deploy bằng Argo CD thì sao?</span></h4>
+        <p>${esc(d.argo.intro)}</p>
+        <table class="hm-map"><thead><tr><th>Trong Application</th><th>Tương đương helm</th><th>Ý nghĩa</th></tr></thead>
+          <tbody>${d.argo.map.map(([k, h, x]) => `<tr><td><code>${esc(k)}</code></td><td><code>${esc(h)}</code></td><td>${esc(x)}</td></tr>`).join('')}</tbody></table>
+        <p class="hm-order">${esc(d.argo.order)}</p>
+        <pre class="hm-ex mono">${esc(d.argo.ex)}</pre></div>
+      <div class="ki-foot"><div class="ki-s">${piHead('rel', 'Liên quan')}<div class="ki-rels">${rel}</div></div>
+        <a class="ki-doc" href="${esc(d.doc)}" target="_blank" rel="noopener">Tài liệu chính thức ${PI_DOC}</a></div>
+    </div>`;
+  const pop = $('hmInfo'); pop.style.left = '';
+  const over = pop.getBoundingClientRect().right - (innerWidth - 12);
+  if (over > 0) pop.style.left = -over + 'px';
+  if (typeof kdDraw === 'function') requestAnimationFrame(() => kdDraw(pop));
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && hm.info) { e.stopPropagation(); e.preventDefault(); toggleHelmInfo(false); $('hmInfoBtn').focus(); } }, true);
 
 function HELM_ICON() {
   return '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M4.6 19.4l2.8-2.8M16.6 7.4l2.8-2.8"/></svg>';
@@ -59,11 +158,11 @@ function renderHelmList() {
   [...hm.health].forEach(h => { if (!hc[h]) hm.health.delete(h); });
   const list = hm.health.size ? base.filter(r => hm.health.has(hg(r))) : base;
   $('hmHealth').innerHTML = HM_HF.map(([h, l]) => `<button data-hhf="${h}" class="${hm.health.has(h) ? 'on' : ''}" aria-pressed="${hm.health.has(h)}" ${hc[h] ? '' : 'disabled'}>
-    <span class="dot" style="background:var(--${h})"></span>${l}<span class="hn">${hc[h]}</span></button>`).join('');
+    <span class="dot" style="background:var(--${h})"></span><span class="hl">${l}<span class="hn">${hc[h]}</span></span></button>`).join('');
   $('hmSum').innerHTML = list.length === hm.list.length ? `${hm.list.length} release` : `<b>${list.length}</b> / ${hm.list.length} release`;
   if (!list.length) {
     $('hmList').innerHTML = `<div class="tl-empty">${hm.list.length ? 'Không có release nào khớp bộ lọc. <button class="linkbtn" data-hclear>Xoá lọc</button>' : 'Không có Helm release nào' + (isAll() ? '' : ' trong namespace này') + '.'}
-      <div class="muted">Đọc từ Secret <code>helm.sh/release.v1</code> (và ConfigMap owner=helm) mà Helm 3 lưu cho mỗi revision.</div></div>`;
+      <div class="muted">Đọc từ Secret <code>helm.sh/release.v1</code> (và ConfigMap owner=helm nếu dùng HELM_DRIVER=configmap) mà Helm 3 lưu cho mỗi revision.</div></div>`;
     $('hmPages').innerHTML = ''; hm.rows = [];
     return;
   }
@@ -249,6 +348,7 @@ function setHelm(open) {
   if (open) u.searchParams.set('view', 'helm'); else if (u.searchParams.get('view') === 'helm') u.searchParams.delete('view');
   history.replaceState(null, '', u);
   clearInterval(hm.timer);
+  if (!open && hm.info) toggleHelmInfo(false);
   if (!open && hm.sel) helmSelect(null); // leaving Helm closes its release panel
   if (open) { helmAvailability(); loadHelm(); hm.timer = setInterval(loadHelm, 10000); }
 }
@@ -296,6 +396,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && hm.sel) { e.preventDefault(); e.stopImmediatePropagation(); helmSelect(null); }
 }, true);
 $('helm').addEventListener('click', async e => {
+  if (e.target.closest('#hmInfoBtn')) { toggleHelmInfo(!hm.info); return; }
+  if (e.target.closest('[data-hkclose]')) { toggleHelmInfo(false); $('hmInfoBtn').focus(); return; }
+  const hk = e.target.closest('[data-hkgo]');
+  if (hk) { toggleHelmInfo(false); setGrid(true); gridKind(hk.dataset.hkgo); return; }
+  if (hm.info && !e.target.closest('#hmInfoWrap')) toggleHelmInfo(false);
   const th = e.target.closest('th[data-hsort]');
   if (th) { const k = th.dataset.hsort; hm.sort = [k, hm.sort[0] === k ? -hm.sort[1] : (k === 'updated' ? -1 : 1)]; store.set('helm.sort', JSON.stringify(hm.sort)); renderHelmList(); return; }
   const hf = e.target.closest('[data-hhf]');

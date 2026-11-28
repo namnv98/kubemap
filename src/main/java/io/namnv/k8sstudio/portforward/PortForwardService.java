@@ -29,12 +29,16 @@ public class PortForwardService {
     private final KubernetesClient client;
     private final ClusterCache cache;
     private final Map<String, Entry> forwards = new ConcurrentHashMap<>();
+    private final Set<String> reportedDead = ConcurrentHashMap.newKeySet();
 
     public record PortOption(int port, String name, String protocol, String note) {}
 
-    /** token: secret for reaching this forward from another machine (HTTP proxy / TCP tunnel on the remote-access port) */
+    /**
+     * token: secret for reaching this forward from another machine (HTTP proxy / TCP tunnel on the remote-access port).
+     * reused: start() found a live forward to the same object and port and returned it instead of opening another.
+     */
     public record Forward(String id, String kind, String namespace, String name, String pod, int port, int targetPort, int localPort,
-                          long started, boolean alive, String error, String token) {}
+                          long started, boolean alive, String error, String token, boolean reused) {}
 
     private record Entry(Forward f, LocalPortForward lpf) {}
 
@@ -61,6 +65,14 @@ public class PortForwardService {
 
     public synchronized Forward start(String kind, String ns, String name, int port, int localPort) {
         HasMetadata o = cache.find(kind, ns, name).orElseThrow(() -> new IllegalArgumentException(kind + " " + name + " không tồn tại"));
+        // the same object and port already forwarded (and no particular local port asked for): hand that one back
+        if (localPort <= 0) for (Entry e : forwards.values()) {
+            Forward f = e.f();
+            if (e.lpf().isAlive() && f.kind().equals(kind) && f.namespace().equals(ns) && f.name().equals(name) && f.port() == port) {
+                log.info("port-forward {} reused for {} {}/{}:{}", f.id(), kind, ns, name, port);
+                return new Forward(f.id(), f.kind(), f.namespace(), f.name(), f.pod(), f.port(), f.targetPort(), f.localPort(), f.started(), true, null, f.token(), true);
+            }
+        }
         int target = port;
         Pod pod;
         if (o instanceof Pod p) pod = p;
@@ -85,7 +97,7 @@ public class PortForwardService {
             throw new IllegalStateException("Không mở được port-forward: " + root(e));
         }
         String id = UUID.randomUUID().toString().substring(0, 8);
-        Forward f = new Forward(id, kind, ns, name, pod.getMetadata().getName(), port, target, lpf.getLocalPort(), System.currentTimeMillis(), true, null, newToken());
+        Forward f = new Forward(id, kind, ns, name, pod.getMetadata().getName(), port, target, lpf.getLocalPort(), System.currentTimeMillis(), true, null, newToken(), false);
         forwards.put(id, new Entry(f, lpf));
         log.info("port-forward {} 127.0.0.1:{} -> {}/{}:{}", id, lpf.getLocalPort(), ns, pod.getMetadata().getName(), target);
         return f;
@@ -100,8 +112,10 @@ public class PortForwardService {
                         : !e.lpf().getServerThrowables().isEmpty() ? e.lpf().getServerThrowables().iterator().next() : null;
                 err = t == null ? "lỗi" : explain(root(t), e.f());
             }
+            if (!e.lpf().isAlive() && reportedDead.add(e.f().id()))
+                log.warn("port-forward {} -> {}/{}:{} is no longer open{}", e.f().id(), e.f().namespace(), e.f().pod(), e.f().targetPort(), err == null ? "" : ": " + err);
             Forward f = e.f();
-            out.add(new Forward(f.id(), f.kind(), f.namespace(), f.name(), f.pod(), f.port(), f.targetPort(), f.localPort(), f.started(), e.lpf().isAlive(), err, f.token()));
+            out.add(new Forward(f.id(), f.kind(), f.namespace(), f.name(), f.pod(), f.port(), f.targetPort(), f.localPort(), f.started(), e.lpf().isAlive(), err, f.token(), false));
         }
         out.sort(Comparator.comparingLong(Forward::started));
         return out;
@@ -119,6 +133,12 @@ public class PortForwardService {
         return ok ? OptionalInt.of(e.f().localPort()) : OptionalInt.empty();
     }
 
+    /** the forward this id names exists but is closed, or no longer exists (stopped / cluster switched) */
+    public boolean gone(String id) {
+        Entry e = id == null ? null : forwards.get(id);
+        return e == null || !e.lpf().isAlive();
+    }
+
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     private static String newToken() {
@@ -131,6 +151,8 @@ public class PortForwardService {
         Entry e = forwards.remove(id);
         if (e == null) throw new IllegalArgumentException("Không có port-forward " + id);
         close(e);
+        reportedDead.remove(id);
+        log.info("port-forward {} stopped ({}/{}:{})", id, e.f().namespace(), e.f().pod(), e.f().targetPort());
     }
 
     @PreDestroy

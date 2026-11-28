@@ -23,14 +23,36 @@ async function api(method, path, body) {
 
 /* ---------------- toasts ---------------- */
 function toast(msg, kind = 'ok') {
+  const life = kind === 'ok' ? 3500 : 7000;
+  const leave = t => { if (t.dataset.leaving) return; t.dataset.leaving = '1'; clearTimeout(t._t); t.classList.remove('show'); setTimeout(() => t.remove(), 250); };
+  const arm = t => { clearTimeout(t._t); t._t = setTimeout(() => leave(t), life); const bar = t.querySelector('.t-bar'); bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = `toastBar ${life}ms linear forwards`; };
+  // the same message again while it is still shown: count it on that toast (×2, ×3…) instead of stacking another one
+  const same = [...$('toasts').children].find(x => x.dataset.msg === msg && x.dataset.kind === kind && !x.dataset.leaving);
+  if (same) {
+    same.dataset.n = String(+(same.dataset.n || 1) + 1);
+    same.querySelector('.t-n').textContent = '×' + same.dataset.n; same.querySelector('.t-n').hidden = false;
+    arm(same); return;
+  }
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
+  t.dataset.msg = msg; t.dataset.kind = kind;
   t.setAttribute('role', kind === 'ok' ? 'status' : 'alert');
+  // two lines when the message has a detail part ("Không tải được values: 503 …" → title + description)
+  const m = /^(.{3,80}?)(?::\s+|\s+—\s+)([\s\S]+)$/.exec(String(msg));
+  const title = m ? m[1] : String(msg), desc = m ? m[2] : '';
   t.innerHTML = `<span class="t-ic">${kind === 'ok' ? '<svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>'
-    : '<svg class="i" viewBox="0 0 24 24"><path d="M12 7v6M12 17h.01"/></svg>'}</span><span class="t-msg">${esc(msg)}</span>`;
+    : '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>'}</span>
+    <span class="t-msg"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}</span><span class="t-n" hidden></span>
+    <button class="t-x" aria-label="Đóng thông báo" title="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="t-bar"></span>`;
+  t.querySelector('.t-x').onclick = () => leave(t);
+  // hovering keeps it on screen; leaving restarts the countdown
+  t.onmouseenter = () => { clearTimeout(t._t); t.classList.add('hold'); };
+  t.onmouseleave = () => { t.classList.remove('hold'); arm(t); };
   $('toasts').appendChild(t);
+  // at most 4 on screen: the oldest goes first
+  const all = [...$('toasts').children].filter(x => !x.dataset.leaving); if (all.length > 4) all.slice(0, all.length - 4).forEach(leave);
   requestAnimationFrame(() => t.classList.add('show'));
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); }, kind === 'ok' ? 3500 : 7000);
+  arm(t);
 }
 
 /* ---------------- modal ---------------- */
@@ -48,7 +70,7 @@ const MODAL_ICONS = [
   [/^So sánh|^Compare|revision/i, '<path d="M8 3v18M16 3v18M3 8h5M16 16h5"/>', 'accent'],
   [/^Cluster/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 'accent'],
   [/^(Tạm dừng|Tiếp tục|Chạy ngay|Trigger|Pause|Resume|Run now)/i, '<path d="M7 4l12 8-12 8z"/>', 'accent'],
-  [/^Sửa|^Áp dụng|^Lưu|^Edit|^Apply|^Save/i, '<path d="M4 20h4L19 9l-4-4L4 16z"/>', 'accent'],
+  [/^Sửa|^Áp dụng|^Lưu|^Edit|^Apply|^Save/i, '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2 2 0 0 1 3 3l-9 9a2 2 0 0 1-.85.5l-2.9.85.85-2.9a2 2 0 0 1 .5-.85z"/>', 'accent'],
   [/./, '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', 'accent'],
 ];
 
@@ -72,8 +94,9 @@ function openModal(html, onOpen, opts = {}) {
   $('modal').hidden = false;
   requestAnimationFrame(() => $('modal').classList.add('show'));
   if (onOpen) onOpen($('modalBox'));
-  const f = $('modalBox').querySelector('[data-autofocus]') || $('modalBox').querySelector('button.primary, button');
-  if (f) f.focus();
+  // focus what the dialog asks for; otherwise the dialog itself (not its × button: no ring on open, Tab still moves inside)
+  const f = $('modalBox').querySelector('[data-autofocus]');
+  if (f) f.focus(); else { $('modalBox').tabIndex = -1; $('modalBox').focus({ preventScroll: true }); }
 }
 /* user-initiated close (Esc, backdrop, ×) — a guard can refuse, e.g. unsaved YAML edits */
 function requestClose() { if (!modalGuard || modalGuard()) closeModal(false); }
@@ -146,7 +169,7 @@ function managerOf(n) {
 function mgrWarn(m) {
   if (!m) return '';
   const who = m.tool === 'controller' ? `Do ${esc(m.name)} quản lý` : `Do ${esc(m.tool)} quản lý · ${esc(m.name)}`;
-  return `<div class="mgr-warn ${m.revertsQuickly ? 'hot' : ''}"><b>⚠ ${who}</b><div>${esc(m.note)}</div></div>`;
+  return `<div class="mgr-warn ${m.revertsQuickly ? 'hot' : ''}"><b>⚠ ${who}</b><div>${esc(m.note).replace(/`([^`]+)`/g, '<code>$1</code>')}</div></div>`;
 }
 
 /* ---------------- panel section ---------------- */
@@ -162,13 +185,13 @@ function actionTools(n) {
   if (n.missing) return none;
   const I = p => `<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
   const main = [state.writeEnabled
-    ? `<button class="tool" data-act="manifest" title="Sửa manifest (dry-run + diff trước khi áp dụng)">${I('<path d="M4 20h4L19 9l-4-4L4 16z"/>')}Sửa</button>`
+    ? `<button class="tool" data-act="manifest" title="Sửa manifest (dry-run + diff trước khi áp dụng)">${I('<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2 2 0 0 1 3 3l-9 9a2 2 0 0 1-.85.5l-2.9.85.85-2.9a2 2 0 0 1 .5-.85z"/>')}Sửa</button>`
     : `<button class="tool" data-act="manifest">${I('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>')}YAML</button>`];
   const more = []; // secondary actions live in the "⋯" menu, so the toolbar stays one row
-  const item = (attr, svg, label) => `<button class="mi" role="menuitem" ${attr}>${I(svg)}${label}</button>`;
+  const item = (attr, svg, label, desc = '', cls = '') => `<button class="mi ${cls}" role="menuitem" ${attr}><span class="mi-ic">${I(svg)}</span><span class="mi-t"><b>${label}</b>${desc ? `<small>${desc}</small>` : ''}</span></button>`;
   // a viewer (login on, not admin) can't start port-forwards; with login off, port-forward works even in read-only mode
   const canForward = typeof auth === 'undefined' || !auth.enabled || auth.admin;
-  if (canForward && typeof pfTool === 'function' && pfTool(n)) more.push(item('data-pf="open"', '<path d="M4 8h13l-3-3M20 16H7l3 3"/>', 'Port-forward…'));
+  if (canForward && typeof pfTool === 'function' && pfTool(n)) main.push(`<button class="tool" data-pf="open" title="Port-forward: mở cổng về máy này (127.0.0.1) để truy cập">${I('<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>')}Port-forward</button>`);
   if (state.writeEnabled) {
     if (SCALABLE.includes(n.kind) && !(n.kind === 'ReplicaSet' && hasOwner(n.id)))
       main.push(`<button class="tool" data-act="scale-toggle" aria-expanded="${state.scaleOpen === n.id}">${I('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')}Scale</button>`);
@@ -176,19 +199,19 @@ function actionTools(n) {
     if (n.kind === 'CronJob') {
       const suspended = n.status === 'Suspended';
       main.push(`<button class="tool" data-act="trigger">${I('<path d="M7 4l12 8-12 8z"/>')}Chạy ngay</button>`);
-      more.push(item(`data-act="${suspended ? 'resume' : 'suspend'}"`, suspended ? '<path d="M7 4l12 8-12 8z"/>' : '<path d="M8 5v14M16 5v14"/>', suspended ? 'Tiếp tục lịch' : 'Tạm dừng lịch'));
+      more.push(item(`data-act="${suspended ? 'resume' : 'suspend'}"`, suspended ? '<path d="M7 4l12 8-12 8z"/>' : '<path d="M8 5v14M16 5v14"/>', suspended ? 'Tiếp tục lịch' : 'Tạm dừng lịch', suspended ? 'CronJob chạy lại theo lịch' : 'Không tạo Job mới cho tới khi tiếp tục'));
     }
     if (n.kind === 'Deployment') {
       const paused = n.info?.paused === 'true';
-      more.push(item(`data-act="${paused ? 'resume-rollout' : 'pause-rollout'}"`, paused ? '<path d="M7 4l12 8-12 8z"/>' : '<path d="M8 5v14M16 5v14"/>', paused ? 'Tiếp tục rollout' : 'Tạm dừng rollout'));
+      more.push(item(`data-act="${paused ? 'resume-rollout' : 'pause-rollout'}"`, paused ? '<path d="M7 4l12 8-12 8z"/>' : '<path d="M8 5v14M16 5v14"/>', paused ? 'Tiếp tục rollout' : 'Tạm dừng rollout', paused ? 'Triển khai các thay đổi đang chờ' : 'Thay đổi template chưa được triển khai'));
     }
     if (typeof openTerminalFor === 'function' && (n.kind === 'Pod' ? n.status === 'Running' || n.status?.startsWith('Running') : podsFor(n.id).length))
       if (n.kind === 'Pod') main.push(`<button class="tool" data-act="terminal">${I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>')}Terminal</button>`);
-      else more.unshift(item('data-act="terminal"', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>', 'Terminal vào pod…'));
+      else more.unshift(item('data-act="terminal"', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>', 'Terminal vào pod…', 'Mở shell trong một container'));
   }
   if (state.writeEnabled && n.kind !== 'Secret' && typeof openClone === 'function')
-    more.push(item('data-act="clone"', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>', 'Nhân bản…'));
-  if (state.writeEnabled) more.push(`<div class="sep"></div><button class="mi danger" role="menuitem" data-act="delete">${I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}Xoá ${esc(kindInfo(n).label)}…</button>`);
+    more.push(item('data-act="clone"', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>', 'Nhân bản…', 'Tạo bản sao từ YAML của object này'));
+  if (state.writeEnabled) more.push('<div class="sep"></div>' + item('data-act="delete"', '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', `Xoá ${esc(kindInfo(n).label)}…`, 'Có hỏi xác nhận trước khi xoá', 'danger'));
   return { main: main.join(''), more: more.join(''), danger: '' };
 }
 
@@ -230,7 +253,7 @@ $('detail').addEventListener('click', async e => {
   }
   if (act === 'restart') {
     const ok = await confirmAction({ title: `Restart ${k} ${n.name}`, ns: n.namespace, confirmLabel: 'Restart',
-      body: `${mgrWarn(managerOf(n)?.tool === 'controller' ? null : managerOf(n))}<p>Tạo lại lần lượt từng pod (rolling restart, giống <code>kubectl rollout restart</code>). Pod mới phải ready thì pod cũ mới bị dừng, theo chiến lược rollout của workload.</p>` });
+      body: `${mgrWarn(managerOf(n)?.tool === 'controller' ? null : managerOf(n))}<p>Tạo lại lần lượt từng pod (rolling restart, giống <code>kubectl rollout restart</code>). Pod được thay lần lượt theo chiến lược rollout của workload (maxSurge / maxUnavailable); StatefulSet và DaemonSet thường dừng pod cũ trước khi tạo pod mới.</p>` });
     if (ok) run('restart', () => api('POST', 'restart', { kind: n.kind, namespace: n.namespace, name: n.name }));
   }
   if (act === 'delete') {
@@ -261,7 +284,7 @@ $('detail').addEventListener('click', async e => {
   if (act === 'pause-rollout' || act === 'resume-rollout') {
     const p = act === 'pause-rollout';
     const ok = await confirmAction({ title: `${p ? 'Tạm dừng' : 'Tiếp tục'} rollout ${n.name}`, ns: n.namespace, confirmLabel: p ? 'Tạm dừng' : 'Tiếp tục',
-      body: `${mgrWarn(managerOf(n))}${p ? '<p>Thay đổi pod template sau đó sẽ <b>không</b> được triển khai cho tới khi tiếp tục (giống <code>kubectl rollout pause</code>). Scale vẫn hoạt động.</p>'
+      body: `${mgrWarn(managerOf(n))}${p ? '<p>Thay đổi pod template sau đó sẽ <b>không được triển khai</b> cho tới khi tiếp tục (giống <code>kubectl rollout pause</code>). Scale vẫn hoạt động.</p>'
         : '<p>Các thay đổi đang chờ sẽ được triển khai ngay.</p>'}` });
     if (ok) run(act, () => api('POST', 'pause', { namespace: n.namespace, name: n.name, paused: p }));
   }
@@ -331,22 +354,25 @@ function workloadsUsing(cmId) {
 
 /* ---------------- live manifest (ArgoCD style): view → edit → validate (dry-run) → diff → save ---------------- */
 const mf = { n: null, m: null, editor: null, mode: 'view', force: false, saveMode: localStorage.getItem('k8s-studio.saveMode') || 'apply' };
-const mfDirty = () => mf.editor && mf.editor.getValue() !== mf.m.yaml;
+/* base: the live YAML; once the form has rewritten the text, the same YAML normalized by js-yaml (so formatting isn't a change) */
+const mfBase = () => mf.base ?? mf.m.yaml;
+const mfDirty = () => mf.editor && mf.editor.getValue() !== mfBase();
 
 async function openManifest(n) {
   let m;
   try { m = await api('GET', `manifest?kind=${encodeURIComponent(n.kind)}&namespace=${encodeURIComponent(n.namespace || '')}&name=${encodeURIComponent(n.name)}`); }
   catch (e) { return toast(e.message, 'err'); }
-  Object.assign(mf, { n, m, mode: 'view', force: false });
+  Object.assign(mf, { n, m, mode: 'view', force: false, form: false, base: null });
   openModal(`
     <div class="m-head"><h3><span class="mk">${esc(n.kind)}</span>${esc(n.name)}</h3><span class="m-mode" id="mfMode"></span>
+      <div class="seg mf-seg" id="mfSeg" role="group" aria-label="Cách sửa" hidden><button type="button" data-mf="yaml">YAML</button><button type="button" data-mf="form">Form</button></div>
       <button class="icon-btn sm" data-mf="close" aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     ${contextBar(n.namespace)}
     <div class="mf-note" id="mfNote"></div>
     ${m.manager ? `<div style="margin:10px 18px 0">${mgrWarn(m.manager).replace('margin: 0 0 12px', '')}</div>` : ''}
     <div class="mf-err" id="mfErr" hidden></div>
     <div class="conflict" id="mfConflict" hidden></div>
-    <div class="mf-main"><div class="mf-editor" id="mfEditor"></div><div class="mf-diff" id="mfDiff" hidden></div></div>
+    <div class="mf-main"><div class="mf-editor" id="mfEditor"></div><div class="fk-host mf-fk" id="mfFk" hidden></div><div class="mf-diff" id="mfDiff" hidden></div></div>
     <div class="m-foot" id="mfFoot"></div>`,
     box => {
       mf.editor = CodeMirror($('mfEditor'), {
@@ -368,14 +394,18 @@ function mfMode(mode) {
   const w = state.writeEnabled;
   $('mfErr').hidden = true;
   $('mfConflict').hidden = true;
-  $('mfEditor').hidden = mode === 'diff';
+  $('mfEditor').hidden = mode === 'diff' || (mode === 'edit' && mf.form);
+  $('mfFk').hidden = !(mode === 'edit' && mf.form);
+  $('mfSeg').hidden = mode !== 'edit' || typeof fkOpen !== 'function';
+  $('mfSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.mf === 'form') === mf.form));
   $('mfDiff').hidden = mode !== 'diff';
   mf.editor.setOption('readOnly', mode !== 'edit');
   $('modalBox').classList.toggle('editing', mode === 'edit');
   $('mfMode').textContent = { view: 'Live manifest', edit: 'Đang sửa', diff: 'Xem lại thay đổi' }[mode];
   $('mfMode').className = 'm-mode ' + mode;
+  $('mfMode').hidden = mode === 'edit';
   const secret = mf.m.secret ? `Giá trị của Secret được che bằng <code>++++++++</code> — để nguyên thì giữ giá trị cũ. Muốn đặt giá trị mới, ghi vào <code>stringData:</code> (chữ thường, không cần base64).` : '';
-  $('mfNote').innerHTML = mode === 'edit' ? `Sửa trực tiếp YAML. <code>status</code> do Kubernetes quản lý nên thay đổi ở đó bị bỏ qua. ${secret}`
+  $('mfNote').innerHTML = mode === 'edit' ? (mf.form ? `Sửa qua form: mỗi thay đổi được ghi vào YAML (xem ở tab YAML); field không có trong form vẫn giữ nguyên. ${secret}` : `Sửa trực tiếp YAML. <code>status</code> do Kubernetes quản lý nên thay đổi ở đó bị bỏ qua. ${secret}`)
     : mode === 'view' ? secret : '';
   $('mfNote').hidden = !$('mfNote').innerHTML;
   $('mfFoot').innerHTML = {
@@ -383,9 +413,9 @@ function mfMode(mode) {
       <button class="btn" data-mf="copy">Sao chép</button>
       ${w ? '<button class="btn primary" data-mf="edit">Sửa</button>' : ''}`,
     edit: `<span class="muted mf-rv">Ctrl+S để kiểm tra</span>
-      <select class="save-mode" id="mfSaveMode" title="Cách lưu">
-        <option value="apply" ${mf.saveMode === 'apply' ? 'selected' : ''}>Server-side apply (khuyên dùng)</option>
-        <option value="replace" ${mf.saveMode === 'replace' ? 'selected' : ''}>Thay thế toàn bộ object (PUT)</option></select>
+      <div class="seg mf-sm" role="radiogroup" aria-label="Cách lưu">
+        <button type="button" role="radio" data-mf="sm-apply" class="${mf.saveMode !== 'replace' ? 'on' : ''}" aria-checked="${mf.saveMode !== 'replace'}" title="Chỉ gửi các field bạn sửa; field do controller khác quản lý được giữ (khuyên dùng)">Server-side apply</button>
+        <button type="button" role="radio" data-mf="sm-replace" class="${mf.saveMode === 'replace' ? 'on' : ''}" aria-checked="${mf.saveMode === 'replace'}" title="Ghi đè toàn bộ object bằng YAML này (PUT); field không có trong YAML bị xoá">Thay thế (PUT)</button></div>
       <button class="btn" data-mf="cancel">Huỷ thay đổi</button><button class="btn primary" data-mf="review">Xem thay đổi →</button>`,
     diff: `<span class="muted mf-rv">${mf.saveMode === 'apply' ? 'Server-side apply' + (mf.force ? ' · <b style="color:var(--warn)">ép ghi đè field của manager khác</b>' : '') : 'Thay thế toàn bộ (PUT)'}</span>
       <button class="btn" data-mf="back">← Sửa tiếp</button><button class="btn primary" data-mf="save">Lưu vào cluster</button>`,
@@ -400,7 +430,19 @@ async function mfClick(e) {
   if (a === 'close') requestClose();
   if (a === 'copy') { navigator.clipboard?.writeText(mf.editor.getValue()).then(() => toast('Đã sao chép YAML'), () => toast('Không sao chép được', 'err')); }
   if (a === 'edit') mfMode('edit');
-  if (a === 'cancel') { mf.editor.setValue(mf.m.yaml); mf.force = false; mfMode('view'); }
+  if (a === 'cancel') { mf.editor.setValue(mf.m.yaml); Object.assign(mf, { force: false, form: false, base: null }); mfMode('view'); }
+  if (a === 'form' && !mf.form) {
+    try {
+      await fkOpen($('mfFk'), mf.editor.getValue(), { edit: true, onChange: text => mf.editor.setValue(text) });
+      if (mf.base == null) mf.base = fkDump(fkLoad(mf.m.yaml));
+      mf.form = true; mfMode('edit');
+    } catch (err) { toast(err.message, 'err'); }
+  }
+  if (a === 'yaml' && mf.form) { mf.form = false; mfMode('edit'); }
+  if (a === 'sm-apply' || a === 'sm-replace') {
+    mf.saveMode = a === 'sm-apply' ? 'apply' : 'replace'; localStorage.setItem('k8s-studio.saveMode', mf.saveMode);
+    b.parentElement.querySelectorAll('[data-mf]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+  }
   if (a === 'review') mfReview();
   if (a === 'force') { mf.force = true; mfReview(); }
   if (a === 'back') mfMode('edit');
@@ -417,12 +459,11 @@ function mfBody(dryRun) {
 async function mfReview() {
   if (mf.mode !== 'edit') return;
   if (!mfDirty()) return toast('Chưa có thay đổi nào', 'err');
-  if ($('mfSaveMode')) { mf.saveMode = $('mfSaveMode').value; localStorage.setItem('k8s-studio.saveMode', mf.saveMode); }
   try { await api('PUT', 'manifest?dryRun=true', mfBody(true)); }
   catch (e) { return mfShowError(e.message); }
   const users = mf.n.kind === 'ConfigMap' ? workloadsUsing(mf.n.id) : [];
-  $('mfDiff').innerHTML = renderYamlDiff(mf.m.yaml, mf.editor.getValue())
-    + (users.length ? `<div class="restart"><p>Pod đang chạy <b>không tự nhận</b> giá trị mới qua biến môi trường (volume thì cập nhật sau ~1 phút). Restart các workload dùng ConfigMap này sau khi lưu:</p>
+  $('mfDiff').innerHTML = renderYamlDiff(mfBase(), mf.editor.getValue())
+    + (users.length ? `<div class="restart"><p>Các Pod đang chạy <b>không tự nhận</b> giá trị mới qua biến môi trường (volume thì cập nhật sau ~1 phút). Restart các workload dùng ConfigMap này sau khi lưu:</p>
       ${users.map(w => `<label><input type="checkbox" data-val='${esc(JSON.stringify(w))}'> ${esc(w.kind)} <b>${esc(w.name)}</b></label>`).join('')}</div>` : '');
   mfMode('diff');
 }
@@ -450,7 +491,7 @@ async function mfSave() {
     toast(r.message);
     state.details.at = 0;
     const fresh = await api('GET', `manifest?kind=${encodeURIComponent(mf.n.kind)}&namespace=${encodeURIComponent(mf.n.namespace || '')}&name=${encodeURIComponent(mf.n.name)}`);
-    mf.m = fresh; mf.force = false; mf.editor.setValue(fresh.yaml); mfMode('view');
+    Object.assign(mf, { m: fresh, force: false, form: false, base: null }); mf.editor.setValue(fresh.yaml); mfMode('view');
     if (state.selected) refreshPanel();
   } catch (e) {
     mfShowError(e.message);
@@ -479,6 +520,10 @@ function yamlLineDiff(a, b) {
 
 function renderYamlDiff(a, b) {
   const ops = yamlLineDiff(a, b), CTX = 3;
+  // within each run of changes show the removed lines before the added ones (like git diff)
+  for (let i = 0; i < ops.length;) { if (ops[i].t === ' ') { i++; continue; }
+    let j = i; while (j < ops.length && ops[j].t !== ' ') j++;
+    const run = ops.slice(i, j); ops.splice(i, j - i, ...run.filter(o => o.t === '-'), ...run.filter(o => o.t === '+')); i = j; }
   const keep = new Uint8Array(ops.length);
   ops.forEach((o, k) => { if (o.t !== ' ') for (let d = -CTX; d <= CTX; d++) if (ops[k + d]) keep[k + d] = 1; });
   const add = ops.filter(o => o.t === '+').length, del = ops.filter(o => o.t === '-').length;

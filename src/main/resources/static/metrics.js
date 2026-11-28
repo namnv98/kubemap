@@ -43,7 +43,7 @@ function mxChart(label, t, v, fmt, now) {
     <div class="mx-h"><span class="lab">${label}</span><span class="cur">${fmt(cur)}</span></div>
     <div class="mx-s">đỉnh <b>${fmt(peak)}</b> · TB <b>${fmt(Math.round(avg))}</b></div>
     <div class="mx-plot">
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${label} trong ${mins} phút qua, hiện ${fmt(cur)}, đỉnh ${fmt(peak)}">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${label} (${mins}m): hiện tại ${fmt(cur)}, đỉnh ${fmt(peak)}">
         <line x1="0" x2="${W}" y1="${f(y(peak))}" y2="${f(y(peak))}" class="g" vector-effect="non-scaling-stroke"/>
         <line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" class="g0" vector-effect="non-scaling-stroke"/>
         ${lines.map(l => `<path d="${l.area}" class="a"/><polyline points="${l.line}" class="l" vector-effect="non-scaling-stroke"/>`).join('')}</svg>

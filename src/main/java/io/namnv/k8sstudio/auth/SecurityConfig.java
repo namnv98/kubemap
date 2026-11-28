@@ -66,6 +66,8 @@ public class SecurityConfig {
     private static final int REMEMBER_SECONDS = 30 * 24 * 3600;
 
     private final boolean enabled;
+    @Value("${k8s-studio.secrets.reveal:true}")
+    private boolean secretReveal;
     private final String users;
     private final String rememberKey;
 
@@ -104,7 +106,9 @@ public class SecurityConfig {
                         // the API (fetch, EventSource) gets a status code, pages get the login form
                         .defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), api)
                         .defaultAuthenticationEntryPointFor(new LoginUrlAuthenticationEntryPoint("/login.html"), req -> true)
-                        .accessDeniedHandler((req, res, ex) -> json(res, 403, "Tài khoản này chỉ được xem (viewer), không được thay đổi cluster")));
+                        .accessDeniedHandler((req, res, ex) -> json(res, 403, req.getRequestURI().startsWith("/api/actions/secret/")
+                                ? "Chỉ tài khoản admin được xem / sửa giá trị Secret"
+                                : "Tài khoản này chỉ được xem (viewer), không được thay đổi cluster")));
         return http.build();
     }
 
@@ -158,6 +162,7 @@ public class SecurityConfig {
         m.put("authEnabled", enabled);
         m.put("user", currentUser());
         m.put("admin", isAdmin());
+        m.put("secretReveal", secretReveal);
         return m;
     }
 

@@ -196,7 +196,7 @@ const CR_PRODUCTS = [
   ['cert-manager.io', 'cert-manager'], ['monitoring.coreos.com', 'Prometheus Operator'], ['istio.io', 'Istio'],
   ['argoproj.io', 'Argo'], ['fluxcd.io', 'Flux'], ['cilium.io', 'Cilium'], ['projectcalico.org', 'Calico'],
   ['velero.io', 'Velero'], ['keda.sh', 'KEDA'], ['kyverno.io', 'Kyverno'], ['gatekeeper.sh', 'Gatekeeper'],
-  ['external-secrets.io', 'External Secrets'], ['longhorn.io', 'Longhorn'], ['ceph.rook.io', 'Rook Ceph'],
+  ['external-secrets.io', 'External Secrets'], ['secrets.hashicorp.com', 'Vault'], ['longhorn.io', 'Longhorn'], ['ceph.rook.io', 'Rook Ceph'],
   ['knative.dev', 'Knative'], ['karpenter.sh', 'Karpenter'], ['cluster.x-k8s.io', 'Cluster API'],
 ];
 const crProduct = g => (g ? CR_PRODUCTS.find(([d]) => g === d || g.endsWith('.' + d))?.[1] ?? null : null);
@@ -276,7 +276,7 @@ const EDGE_GROUP = {
 };
 const CARD_W = 232, CARD_H = 64, TILE_W = 300, TILE_H = 128;
 const MIN_READABLE_ZOOM = 0.7; // below this card text is too small to read
-const FONT = 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+const FONT = '-apple-system, BlinkMacSystemFont, Segoe UI, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, Arial, sans-serif'; // = --sans (fonts.css)
 const MONO = 'JetBrains Mono, ui-monospace, SF Mono, Menlo, monospace';
 const CLUSTER = '~cluster';
 const LOD_ZOOM = 0.4;
@@ -747,7 +747,6 @@ function columnLayout(nodes, edges) {
   used.forEach((c, i) => { colX[c] = i * (CARD_W + COL_GAP); });
   const byKindName = (x, y) => (KIND_RANK[x.raw.kind] ?? 99) - (KIND_RANK[y.raw.kind] ?? 99) || x.raw.name.localeCompare(y.raw.name);
 
-  // components
   const seen = new Set(), comps = [], isolated = [], satellites = [];
   for (const it of info.values()) {
     if (seen.has(it.id)) continue;
@@ -1133,14 +1132,12 @@ function render(fitView) {
     const sums = nsOrder([...byNs].map(([ns, list]) => summarize(list, ns)));
     sums.forEach((s, i) => {
       s.order = i;
-      if (state.expanded.has(s.ns)) groups.push(s); else tiles.push(s);
+      groups.push(s); // every namespace is always drawn open (no collapsed tiles)
     });
     const expandedNs = new Set(groups.map(s => s.ns));
     cards = shown.filter(n => expandedNs.has(place.get(n.id))).map(n => ({ n, parent: 'ns:' + place.get(n.id) }));
-    // an expanded namespace whose kinds are all filtered out falls back to its tile
-    const empty = groups.filter(s => !cards.some(c => c.parent === 'ns:' + s.ns));
-    groups = groups.filter(s => !empty.includes(s));
-    tiles = [...tiles, ...empty].sort((a, b) => a.order - b.order);
+    // a namespace whose kinds are all filtered out (or that has nothing to draw) is left out
+    groups = groups.filter(s => cards.some(c => c.parent === 'ns:' + s.ns));
     groups.forEach(s => { s.count = cards.filter(c => c.parent === 'ns:' + s.ns).length; });
   } else {
     cards = shown.map(n => ({ n }));
@@ -1213,12 +1210,7 @@ function updateCounts() {
   if (typeof renderFilters === 'function') renderFilters();
   const vis = g.nodes.filter(isVisible).filter(n => n.health !== 'unknown');
   const by = h => vis.filter(n => n.health === h).length;
-  $('cErr').textContent = by('error'); $('cWarn').textContent = by('warn'); $('cOk').textContent = by('ok');
-  document.querySelectorAll('.hchip[data-h]').forEach(b => {
-    const n = by(b.dataset.h); b.disabled = n === 0;
-    if (n === 0 && state.health === b.dataset.h) state.health = null;
-    b.classList.toggle('active', state.health === b.dataset.h);
-  });
+  if (state.health && !by(state.health)) state.health = null;
 }
 
 function matchesQuery(n, q) {
@@ -1310,6 +1302,7 @@ function setPanel(open) {
 function clearDetail(keepOpen) {
   state.selected = null; state.panelNs = null; state.panelHelm = null; state.panelBack = null;
   if (typeof helmPanelClosed === 'function') helmPanelClosed();
+  if (typeof skForget === 'function') { skForget(); skOwner = ''; } // revealed Secret values go with the panel
   delete $('detail').dataset.id;
   if (!keepOpen) setPanel(false);
   $('detail').innerHTML = `<div class="d-empty">
@@ -1443,7 +1436,7 @@ function panelHeader(n, d) {
   const logs = typeof podsFor === 'function' && podsFor(n.id).length
     ? `<button class="tool" id="openLogs">${svgI('<path d="M4 17l6-6-6-6M12 19h8"/>')}Log</button>` : '';
   const more = tools.more ? `<div class="dp-more-wrap"><button class="tool icon" data-more aria-expanded="${state.moreOpen === n.id}" title="Thêm hành động">${svgI('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</button>
-    ${state.moreOpen === n.id ? `<div class="dp-menu" role="menu">${tools.more}</div>` : ''}</div>` : '';
+    ${state.moreOpen === n.id ? `<div class="dp-menu" role="menu"><div class="dp-menu-h">Hành động khác</div>${tools.more}</div>` : ''}</div>` : '';
   const bar = logs + tools.main + more;
   return `${panelBackButton()}
     <div class="dp-top">
@@ -1471,7 +1464,9 @@ function reasonBox(n) {
   return `<div class="reason" style="--c:${hvar(n.missing ? 'error' : n.health)}">
     ${svgI('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>')}
     <div><b>${esc(title)}</b>${n.reason ? `<div>${esc(n.reason)}</div>` : ''}
-    ${n.missing ? `<div class="sub">Có tài nguyên đang trỏ tới ${esc(n.kind)} này nhưng nó không tồn tại trong cluster.</div>` : ''}</div></div>`;
+    ${n.missing ? `<div class="sub">Có tài nguyên đang trỏ tới ${esc(n.kind)} này nhưng nó không tồn tại trong cluster.</div>` : ''}
+    ${n.missing && state.writeEnabled && typeof CREATE_TEMPLATES !== 'undefined' && CREATE_TEMPLATES[n.kind] && !n.group
+      ? `<button class="btn sm reason-act" data-mk-missing="${esc(n.id)}">${svgI('<path d="M12 5v14M5 12h14"/>')}Tạo ${esc(n.kind)} này…</button>` : ''}</div></div>`;
 }
 
 const FACT_LABELS = { ingressController: 'Ingress controller cho', podIP: 'Pod IP', node: 'Node', restarts: 'Restarts', qos: 'QoS', cpu: 'CPU', memory: 'Memory', replicas: 'Replicas',
@@ -1623,8 +1618,7 @@ function conditionsBlock(conds, kind) {
   return block('Conditions', null, `<div class="card flush cond-card ${open ? 'open' : ''} ${bad ? 'has-bad' : ''}">
       <button class="cond-sum" data-cond-toggle aria-expanded="${!!open}" title="${open ? 'Thu gọn' : 'Xem chi tiết từng condition'}">${summary}
         <svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      ${open ? `<table class="tbl ctbl"><thead><tr><th>Condition</th><th>Ý nghĩa</th><th class="r">Từ</th></tr></thead><tbody>${rows}</tbody></table>` : ''}</div>`,
-    '', 'half');
+      ${open ? `<table class="tbl ctbl"><thead><tr><th>Condition</th><th>Ý nghĩa</th><th class="r">Từ</th></tr></thead><tbody>${rows}</tbody></table>` : ''}</div>`);
 }
 
 /*
@@ -1642,6 +1636,7 @@ function overviewTab(n, d) {
   if (!d) return wrap(html + usage + `<div class="dp-loading"><div class="spinner"></div>Đang tải chi tiết…</div>`);
   if (d.error) return wrap(html + usage + `<p class="muted">Không tải được chi tiết: ${esc(d.error)}</p>`);
   html += portsBlock(n, d);
+  html += vaultBlock(n, d);
   if (d.conditions && d.conditions.length) html += conditionsBlock(d.conditions, n.kind);
   if (d.endpoints) html += endpointsBlock(n, d.endpoints);
   // kind-specific tables from the server: webhook rules, routes, listeners, CEL validations, limit ranges…
@@ -1658,7 +1653,9 @@ function overviewTab(n, d) {
   }
   html += usage;
   if (d.node) html += nodeDetails(d.node);
-  if (d.data) html += block('Dữ liệu', d.data.length, d.data.length ? `<div class="keys">${d.data.map(x =>
+  if (d.data && d.kind === 'Secret' && typeof secretKeys === 'function') html += block('Dữ liệu', d.data.length, secretKeys(n, d.data, d.manager), '', 'half');
+  else if (d.data && d.kind === 'ConfigMap' && typeof configMapKeys === 'function') html += block('Dữ liệu', d.data.length, configMapKeys(n, d));
+  else if (d.data) html += block('Dữ liệu', d.data.length, d.data.length ? `<div class="keys">${d.data.map(x =>
     `<div><span>${esc(x.key)}</span><small>${fmtBytes(x.size)}${x.binary ? ' · binary' : ''}</small></div>`).join('')}</div>
     ${d.kind === 'Secret' ? `<p class="note">${svgI('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}Giá trị của Secret không bao giờ được gửi lên trình duyệt.</p>` : ''}` : '<p class="muted">Trống</p>', '', 'half');
   if (d.rules) html += block('Rules', d.rules.length, `<div class="card flush"><table class="tbl"><tr><th>Verbs</th><th>Resources</th><th>API groups</th></tr>${d.rules.map(r =>
@@ -1707,6 +1704,38 @@ function endpointsBlock(n, eps) {
  * from a Service or another pod).
  */
 state.portScan = new Map(); // pod id → { loading } | { scan } | { error }
+/* Vault Agent Injector (vault.hashicorp.com/* annotations on the pod): which secrets land in which files, with which role,
+   and how the agent containers are doing; the usual trouble is vault-agent-init stuck (wrong role, service account not
+   bound to it, Vault unreachable), which shows as Init:0/1 */
+const VA = 'vault.hashicorp.com/';
+function vaultBlock(n, d) {
+  const ann = d.annotations || {};
+  if (n.kind !== 'Pod' || ann[VA + 'agent-inject'] !== 'true') return '';
+  const files = Object.entries(ann).filter(([k]) => k.startsWith(VA + 'agent-inject-secret-')).map(([k, path]) => {
+    const f = k.slice((VA + 'agent-inject-secret-').length);
+    return { f, path, tmpl: (VA + 'agent-inject-template-' + f) in ann, cmd: ann[VA + 'agent-inject-command-' + f] };
+  });
+  const ctr = name => (d.containers || []).find(c => c.name === name);
+  const init = ctr('vault-agent-init'), side = ctr('vault-agent');
+  const state = c => !c ? '<span class="dim">không có</span>'
+    : `<span style="color:${hvar(c.state === 'running' || (c.state === 'terminated' && c.exitCode === 0) ? 'ok' : c.state === 'waiting' && c.reason !== 'PodInitializing' || c.exitCode ? 'error' : 'unknown')}">${esc(c.reason || c.state || '?')}${c.exitCode != null ? ' · exit ' + c.exitCode : ''}</span>`;
+  const stuck = init && !(init.state === 'terminated' && init.exitCode === 0);
+  const notInjected = ann[VA + 'agent-inject-status'] !== 'injected';
+  const warn = notInjected ? 'Pod có annotation nhưng chưa được chèn agent: injector (webhook) không chạy lúc Pod được tạo. Kiểm tra Pod vault-agent-injector rồi tạo lại Pod.'
+    : stuck ? `vault-agent-init chưa xong: Pod sẽ kẹt ở Init. Xem log container vault-agent-init; thường do role "${ann[VA + 'role'] || '?'}" không tồn tại, ServiceAccount "${d.serviceAccount || 'default'}" / namespace không được role cho phép, hoặc không tới được Vault.` : '';
+  const body = (warn ? `<p class="note warn">${esc(warn)}</p>` : '')
+    + kv([
+      ['Role', esc(ann[VA + 'role'] || '—'), 'mono'],
+      ['ServiceAccount', esc(d.serviceAccount || 'default'), 'mono'],
+      ['Đọc lại mỗi', esc(ann[VA + 'template-static-secret-render-interval'] || '5m (mặc định)')],
+      ['vault-agent-init', state(init)],
+      ['vault-agent', ann[VA + 'agent-pre-populate-only'] === 'true' ? '<span class="dim">tắt (chỉ chạy init)</span>' : state(side)],
+    ])
+    + (files.length ? `<div class="card flush"><table class="tbl xtbl"><thead><tr><th>File trong Pod</th><th>Secret trong Vault</th></tr></thead><tbody>${files.map(x =>
+      `<tr><td class="k">/vault/secrets/${esc(x.f)}</td><td>${esc(x.path)}${x.tmpl ? ' <span class="dim">· template</span>' : ''}${x.cmd ? ` <span class="dim" title="${esc(x.cmd)}">· chạy lệnh sau khi ghi</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '');
+  return block('Vault Agent', files.length, body);
+}
+
 function portsBlock(n, d) {
   const declared = (d.containers || []).filter(c => !c.init).flatMap(c => (c.ports || []).map(p => {
     const m = /^(?:(\S+) )?(\d+)\/(\w+)$/.exec(p);
@@ -1901,8 +1930,8 @@ async function renderYamlTab(n, keep) {
     <div class="yaml-bar"><span class="muted small" id="yamlRv">Đang tải…</span>
       <button class="tool" data-yaml="reload"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5"/></svg>Tải lại</button>
       <button class="tool" data-yaml="copy">Sao chép</button>
-      <button class="tool" data-yaml="compare" title="So sánh với một ${esc(n.kind)} khác"><svg class="i" viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8h5M16 16h5"/></svg>So sánh…</button>
-      ${state.writeEnabled ? `<button class="tool primary" data-act="manifest"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Sửa</button>` : ''}</div>
+      <button class="tool" data-yaml="compare" title="So sánh với object khác cùng loại"><svg class="i" viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8h5M16 16h5"/></svg>So sánh…</button>
+      ${state.writeEnabled ? `<button class="tool primary" data-act="manifest"><svg class="i" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2 2 0 0 1 3 3l-9 9a2 2 0 0 1-.85.5l-2.9.85.85-2.9a2 2 0 0 1 .5-.85z"/></svg>Sửa</button>` : ''}</div>
     <div class="yaml-view" id="yamlView"></div></div>`;
   try {
     const r = await fetch('/api/actions/manifest?' + new URLSearchParams({ kind: n.kind, namespace: n.namespace || '', name: n.name }));
@@ -2116,7 +2145,6 @@ function showNsPanel(ns) {
   const place = placement(state.graph);
   const nodes = state.graph.nodes.filter(n => place.get(n.id) === ns);
   const s = summarize(nodes, ns);
-  const expanded = state.expanded.has(ns);
   const problems = nodes.filter(n => n.health === 'error' || n.health === 'warn').sort((a, b) => (a.health === 'error' ? 0 : 1) - (b.health === 'error' ? 0 : 1));
   const nsNode = state.graph.nodes.find(n => n.kind === 'Namespace' && n.name === ns);
   const a = nsNode && age(nsNode.created);
@@ -2134,7 +2162,6 @@ function showNsPanel(ns) {
         ${a ? `<span class="meta">${svgI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}${a}</span>` : ''}
       </div>
       <div class="dp-tools">
-        <button class="tool" data-ns-act="${expanded ? 'collapse' : 'expand'}">${expanded ? svgI('<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>') + 'Thu gọn' : svgI('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>') + 'Mở rộng trên sơ đồ'}</button>
         ${ns !== CLUSTER ? `<button class="tool" data-ns-act="open">${svgI('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>')}Chỉ xem namespace này</button>` : ''}
       </div>
     </header>
@@ -2211,13 +2238,9 @@ for (const c of CHIPS) {
 }
 /* icon-only buttons: expose their tooltip as the accessible name */
 document.querySelectorAll('button[title]').forEach(b => { if (!b.textContent.trim() && !b.hasAttribute('aria-label')) b.setAttribute('aria-label', b.title); });
-/* legend */
 const setLegend = open => { $('legend').classList.toggle('open', open); $('legendBtn').setAttribute('aria-expanded', String(open)); store.set('legend', open ? '1' : '0'); };
 $('legendBtn').onclick = () => setLegend(!$('legend').classList.contains('open'));
 setLegend(store.get('legend') === '1');
-document.querySelectorAll('.hchip[data-h]').forEach(b => b.onclick = () => {
-  state.health = state.health === b.dataset.h ? null : b.dataset.h; updateCounts(); applyFocus(); // dims only, never moves the view
-});
 $('q').addEventListener('input', e => { state.query = e.target.value.trim(); applyFocus(); });
 $('zin').onclick = () => cy.animate({ zoom: { level: cy.zoom() * 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }, duration: 220, easing: 'ease-out-cubic' });
 $('zout').onclick = () => cy.animate({ zoom: { level: cy.zoom() / 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }, duration: 220, easing: 'ease-out-cubic' });
@@ -2378,5 +2401,5 @@ fetch('/api/config').then(r => r.json()).then(c => {
 }).catch(() => {});
 clearDetail();
 connect();
-// node widths are measured with the bundled Inter: lay the map out again once it has loaded (first paint may use the fallback)
+// node widths are measured with the page fonts: lay the map out again once they have loaded (first paint may use a fallback)
 document.fonts?.ready.then(() => { if (state.graph) { state.structureKey = ''; render(false); } });

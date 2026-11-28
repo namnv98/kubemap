@@ -1,0 +1,49 @@
+# Mô hình thường gặp: application.yaml trong ConfigMap (không có mật khẩu), mật khẩu qua biến môi trường từ Secret.
+# Secret db-secret do External Secrets Operator tạo và giữ đồng bộ với Vault (external-secret.yaml);
+# Reloader thấy Secret đổi thì rollout restart Deployment.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: spring-env-demo-config, namespace: vault-demo }
+data:
+  application.yaml: |
+    app:
+      db:
+        url: jdbc:postgresql://postgres:5432/app
+        username: ${DB_USER}
+        password: ${DB_PASSWORD}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spring-env-demo
+  namespace: vault-demo
+  annotations:
+    secret.reloader.stakater.com/reload: db-secret   # Secret này đổi → Reloader rollout restart
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: spring-env-demo } }
+  template:
+    metadata: { labels: { app: spring-env-demo } }
+    spec:
+      containers:
+        - name: app
+          image: localhost:5055/vault-spring-demo:1
+          ports: [{ containerPort: 8080, name: http }]
+          env:
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: db-secret, key: DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-secret, key: DB_PASSWORD } }
+          volumeMounts: [{ name: config, mountPath: /app/config, readOnly: true }]
+          readinessProbe: { httpGet: { path: /info, port: http }, initialDelaySeconds: 5, periodSeconds: 5 }
+          resources: { requests: { cpu: 50m, memory: 256Mi }, limits: { memory: 512Mi } }
+      volumes:
+        - name: config
+          configMap: { name: spring-env-demo-config }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: spring-env-demo, namespace: vault-demo }
+spec:
+  selector: { app: spring-env-demo }
+  ports: [{ name: http, port: 8080, targetPort: http }]

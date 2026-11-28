@@ -111,7 +111,7 @@ function compareObject(n) {
   const same = (state.graph?.nodes || []).filter(x => x.kind === n.kind && !x.missing && (x.group || null) === (n.group || null));
   const label = x => (x.namespace ? x.namespace + '/' : '') + x.name;
   const choices = same.map(x => ({ value: x.id, label: label(x) })).sort((a, b) => a.label.localeCompare(b.label));
-  if (choices.length < 2) { toast(`Không có ${n.kind} nào khác trong view hiện tại để so sánh`, 'err'); return; }
+  if (choices.length < 2) { toast(`Không còn object cùng loại nào khác trong view hiện tại để so sánh`, 'err'); return; }
   // default partner: same name in another namespace (staging vs prod), else the next one
   const partner = same.find(x => x.id !== n.id && x.name === n.name) || same.find(x => x.id !== n.id);
   const byId = new Map(same.map(x => [x.id, x]));

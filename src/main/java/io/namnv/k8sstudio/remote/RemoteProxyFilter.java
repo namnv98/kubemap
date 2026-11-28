@@ -83,8 +83,13 @@ public class RemoteProxyFilter extends OncePerRequestFilter {
         String[] pair = cookie(req);
         OptionalInt port = pair == null ? OptionalInt.empty() : forwards.authorize(pair[0], pair[1]);
         if (port.isEmpty()) {
-            page(res, 404, "Không có port-forward nào được chọn",
-                    "Mở link “Mở qua web” của một port-forward trong Kubemap. Link có dạng /pf/&lt;id&gt;/&lt;token&gt;/ và hết hiệu lực khi port-forward bị dừng.");
+            // a link opened earlier whose forward has stopped: say so (no list of other forwards: this port faces the network)
+            if (pair != null && forwards.gone(pair[0]))
+                page(res, 410, "Port-forward này đã dừng",
+                        "Trình duyệt vẫn nhớ một port-forward đã dừng (hoặc Kubemap đã khởi động lại / đổi cluster). Trong Kubemap, mở danh sách port-forward và bấm “Mở qua web” của một port-forward đang chạy, hoặc tạo port-forward mới.");
+            else
+                page(res, 404, "Không có port-forward nào được chọn",
+                        "Mở link “Mở qua web” của một port-forward trong Kubemap. Link có dạng /pf/&lt;id&gt;/&lt;token&gt;/ và hết hiệu lực khi port-forward bị dừng.");
             return;
         }
         if ("websocket".equalsIgnoreCase(req.getHeader("Upgrade"))) { webSocket(req, res, port.getAsInt()); return; }
