@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Cluster-changing actions (scale, restart, delete pod, CronJob run/suspend, ConfigMap edit).
+ * Cluster-changing actions (scale, restart, delete pod, CronJob run/suspend, ConfigMap edit; Node actions in nodeadmin.js).
  * Every action goes through a confirmation dialog that names the cluster, namespace and the exact change.
  * Depends on app.js globals: $, esc, state, cy, kindInfo, icon, KINDS.
  */
@@ -57,9 +57,11 @@ function toast(msg, kind = 'ok') {
 
 /* ---------------- modal ---------------- */
 let modalResolve = null, modalGuard = null;
+let modalSeq = 0; // bumped by openModal: a close's delayed cleanup must not wipe a dialog opened right after it
 /* header icon per kind of dialog: [match on the title, svg, tone] — first match wins */
 const MODAL_ICONS = [
   [/^Xoá|^Gỡ|^Uninstall|^Delete|^Remove/i, '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 'danger'],
+  [/^(Drain|Cordon|Uncordon)/i, '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>', 'warn'],
   [/^Scale/i, '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', 'accent'],
   [/^Restart|^Khởi động lại/i, '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>', 'warn'],
   [/^Rollback|^Roll back|^Hoàn tác/i, '<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>', 'warn'],
@@ -75,6 +77,7 @@ const MODAL_ICONS = [
 ];
 
 function openModal(html, onOpen, opts = {}) {
+  modalSeq++;
   modalGuard = opts.guard || null;
   $('modalBox').className = 'modal' + (opts.wide ? ' wide' : '');
   $('modalBox').innerHTML = html;
@@ -103,7 +106,8 @@ function requestClose() { if (!modalGuard || modalGuard()) closeModal(false); }
 function closeModal(result) {
   modalGuard = null;
   $('modal').classList.remove('show');
-  setTimeout(() => { $('modal').hidden = true; $('modalBox').innerHTML = ''; }, 150);
+  const seq = modalSeq;
+  setTimeout(() => { if (seq !== modalSeq) return; $('modal').hidden = true; $('modalBox').innerHTML = ''; }, 150);
   if (modalResolve) { const r = modalResolve; modalResolve = null; r(result); }
 }
 $('modal').addEventListener('mousedown', e => { if (e.target === $('modal')) requestClose(); });
@@ -203,6 +207,7 @@ function actionTools(n) {
       main.push(`<button class="tool" data-act="trigger">${I('<path d="M7 4l12 8-12 8z"/>')}Chạy ngay</button>`);
       more.push(item(`data-act="${suspended ? 'resume' : 'suspend'}"`, suspended ? '<path d="M7 4l12 8-12 8z"/>' : '<path d="M8 5v14M16 5v14"/>', suspended ? 'Tiếp tục lịch' : 'Tạm dừng lịch', suspended ? 'CronJob chạy lại theo lịch' : 'Không tạo Job mới cho tới khi tiếp tục'));
     }
+    if (n.kind === 'Node' && typeof nodeTools === 'function') { const t = nodeTools(n, item); main.push(...t.main); more.push(...t.more); }
     if (n.kind === 'Deployment') {
       const paused = n.info?.paused === 'true';
       more.push(item(`data-act="${paused ? 'resume-rollout' : 'pause-rollout'}"`, paused ? '<path d="M7 4l12 8-12 8z"/>' : '<path d="M8 5v14M16 5v14"/>', paused ? 'Tiếp tục rollout' : 'Tạm dừng rollout', paused ? 'Triển khai các thay đổi đang chờ' : 'Thay đổi template chưa được triển khai'));
@@ -233,6 +238,7 @@ $('detail').addEventListener('click', async e => {
   const n = selNode();
   if (!n) return;
   const act = b.dataset.act, k = kindInfo(n).label;
+  if (act.startsWith('node-') && typeof nodeAction === 'function') return nodeAction(act, n);
   const input = $('replicaInput');
   if (act === 'scale-toggle') {
     state.scaleOpen = state.scaleOpen === n.id ? null : n.id; state.scaleValue = null;

@@ -37,7 +37,7 @@ const KIND_COLS = {
   ServiceAccount: [['automountToken', 'Automount token'], ['imagePullSecrets', 'Pull secrets']],
   Role: [['rules', 'Rules']], ClusterRole: [['rules', 'Rules']],
   RoleBinding: [['subjects', 'Subjects']], ClusterRoleBinding: [['subjects', 'Subjects']],
-  Node: [['roles', 'Roles'], ['internalIP', 'IP'], ['kubelet', 'Kubelet'], ['cpuUsed', 'CPU'], ['cpuPct', 'CPU %'], ['memUsed', 'Memory'], ['memPct', 'Memory %']],
+  Node: [['roles', 'Roles'], ['internalIP', 'IP'], ['taints', 'Taints'], ['kubelet', 'Kubelet'], ['cpuUsed', 'CPU'], ['cpuPct', 'CPU %'], ['memUsed', 'Memory'], ['memPct', 'Memory %']],
   ReplicationController: [['replicas', 'Ready'], ['images', 'Image'], ...RES],
   ResourceQuota: [], LimitRange: [],
   PriorityClass: [['value', 'Value'], ['globalDefault', 'Mặc định'], ['preemptionPolicy', 'Preemption']],
@@ -132,6 +132,7 @@ $('grid').innerHTML = `
         <span class="gv-count" id="gvCount"></span>
         <div class="spacer"></div>
         ${kcButton(() => gvKubectl(), 'btn sm', true, true)}
+        <button class="btn sm gv-new" id="gvDrainMany" hidden title="Drain lần lượt nhiều node (bảo trì, nâng cấp)"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 14l3 3-3 3M14 17h6"/></svg>Drain nhiều node</button>
         <button class="btn sm primary gv-new" id="gvNew" hidden title="Tạo tài nguyên mới từ YAML (mẫu theo loại đang xem)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tạo</button>
       </div>
       <div class="gv-active" id="gvActive" hidden></div>
@@ -346,6 +347,7 @@ function gridScope() {
   if (state.nsMulti) p.set('nss', [...state.nsMulti].join(','));
   return p;
 }
+$('gvDrainMany').onclick = () => openDrainMany();
 $('gvNew').onclick = () => typeof openCreate === 'function' && openCreate({ key: gridTabKey() });
 /* kubectl get for the table: its kind, the namespaces it shows (one: -n, several: -A filtered by grep) */
 function gvKubectl() {
@@ -390,6 +392,7 @@ async function gridLoad() {
 
 function paintGrid() {
   $('gvNew').hidden = !state.writeEnabled || typeof openCreate !== 'function';
+  $('gvDrainMany').hidden = !state.writeEnabled || typeof openDrainMany !== 'function' || gridTabKey() !== 'Node';
   if (!gv.kinds.size && !state.graph) return;
   // the sidebar lists every kind, also those with nothing in the chosen namespaces / filters (count 0, dimmed):
   // the built-in ones always, custom resources once seen in this cluster. sample(k) stands in for icon, label, info.

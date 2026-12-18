@@ -224,7 +224,8 @@ public class ActionService {
         return res;
     }
 
-    private String run(String action, String target, String detail, Callable<String> body) {
+    /** runs a change and audits it (success or failure); Kubernetes errors become ActionExceptions with their status */
+    String run(String action, String target, String detail, Callable<String> body) {
         String ctx = cache.context();
         try {
             String msg = body.call();

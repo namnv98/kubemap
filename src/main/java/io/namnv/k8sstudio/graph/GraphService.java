@@ -498,7 +498,7 @@ public class GraphService {
         }
         int taints = nz(n.getSpec().getTaints()).size();
         if (taints > 0) info.put("taints", "" + taints);
-        String status = !ready ? "NotReady" : cordoned ? "Ready, cordoned" : "Ready";
+        String status = (ready ? "Ready" : "NotReady") + (cordoned ? ", cordoned" : "");
         String health = !ready ? "error" : !pressure.isEmpty() || cordoned ? "warn" : "ok";
         String reason = !pressure.isEmpty() ? String.join(", ", pressure) : cordoned ? "không nhận pod mới" : null;
         return g.node(n, status, health, reason, info);

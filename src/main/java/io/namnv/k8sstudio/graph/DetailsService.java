@@ -215,6 +215,12 @@ public class DetailsService {
         }
         d.put("taints", nz(n.getSpec().getTaints()).stream().map(t -> t.getKey() + (t.getValue() != null ? "=" + t.getValue() : "")
                 + ":" + t.getEffect()).toList());
+        // the same taints as fields, for the taint editor
+        d.put("taintSpecs", nz(n.getSpec().getTaints()).stream().map(t -> {
+            Map<String, String> m = new LinkedHashMap<>();
+            m.put("key", t.getKey()); m.put("value", t.getValue() == null ? "" : t.getValue()); m.put("effect", t.getEffect());
+            return m;
+        }).toList());
         d.put("unschedulable", Boolean.TRUE.equals(n.getSpec().getUnschedulable()));
         var u = metrics.node(n.getMetadata().getName());
         if (u != null) d.put("usage", Map.of("cpu", MetricsCache.cpu(u.cpuMilli()), "memory", MetricsCache.mem(u.memBytes())));

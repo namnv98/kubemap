@@ -3514,6 +3514,36 @@
     .gv-doc.kp .kp-toc a { margin: 0; padding: 3px 10px; border: 1px solid var(--border); border-radius: 12px; }
     .gv-doc.kp .kp-toc a.on { border-color: var(--accent); }
   }
+  /* node administration (nodeadmin.js) */
+  .na-sum { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .na-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 12px; }
+  .na-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+  .na-pods summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .na-pods .tbl td.warn { color: var(--warn); } .na-pods .tbl td.bad, #naDrain .tbl td.bad { color: var(--error); font-weight: 600; }
+  .na-pods .tbl td.dim, #naDrain .tbl td.dim { color: var(--faint); } #naDrain .tbl td.ok { color: var(--ok); } #naDrain .tbl td.warn { color: var(--warn); }
+  .na-bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+  .na-bar span { display: block; height: 100%; transition: width .4s; }
+  .na-tt td { vertical-align: middle; } .na-tt .mono { font: 12px var(--mono); } .na-tt .sub { font-family: var(--sans); } .na-tt td.r { text-align: right; white-space: nowrap; width: 1%; }
+  .na-tt input, .na-tt select { width: 100%; font: 12px var(--mono); }
+  .na-tt tr.na-del td:not(.r) { text-decoration: line-through; color: var(--faint); }
+  .na-tt tr.na-new td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .na-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 12px; }
+  .na-add .chip { height: 26px; cursor: pointer; font: 11.5px var(--mono); }
+  .na-grid:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr 1fr; }
+  .na-nodes { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; max-height: 260px; overflow: auto; }
+  .na-nodes label { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 12.5px; }
+  .na-nodes label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .na-nodes label.nr b { color: var(--warn); } .na-nodes .muted { margin-left: auto; }
+  .na-batch { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .na-batch details { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .na-batch summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12.5px; }
+  .na-batch .na-i { width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); display: inline-grid; place-items: center; font-size: 11px; color: var(--muted); }
+  .na-batch .na-st { font-size: 12px; } .na-batch .na-st.ok { color: var(--ok); } .na-batch .na-st.bad { color: var(--error); } .na-batch .na-st.warn { color: var(--warn); } .na-batch .na-st.dim { color: var(--faint); }
+  .na-batch summary .muted { margin-left: auto; }
+  .na-batch summary, .na-pods summary { text-transform: none; letter-spacing: normal; }
+  .na-grid label { justify-content: space-between; }
+  .na-batch .na-msg { font-size: 12px; color: var(--muted); margin: 6px 0; } .na-batch .na-msg.warn { color: var(--warn); }
+  .na-batch .tbl td.ok { color: var(--ok); } .na-batch .tbl td.warn { color: var(--warn); } .na-batch .tbl td.dim { color: var(--faint); } .na-batch .tbl td.bad { color: var(--error); }
 </style>
 </head>
 <body>
@@ -3673,6 +3703,7 @@
 <script defer src="terminal.js"></script>
 <script defer src="clusters.js"></script>
 <script defer src="nodes.js"></script>
+<script defer src="nodeadmin.js"></script>
 <script defer src="timeline.js"></script>
 <script defer src="kconsole.js"></script>
 <script defer src="helm.js"></script>

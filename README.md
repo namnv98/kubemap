@@ -17,6 +17,7 @@ lỗi, Helm, kiểm tra bảo mật, log, shell và port-forward. Giao diện ti
 | **Sự kiện** | “Tình trạng hiện tại” đọc từ trạng thái thật của tài nguyên (pod lỗi gom theo ứng dụng, workload thiếu replica, API server chậm). “Lỗi nổi bật” kèm ý nghĩa, thông báo gốc và cách xử lý (ví dụ *Too many pods*, *Insufficient cpu*). Dòng thời gian gom theo đối tượng cha (Deployment, CronJob…). |
 | **Chi tiết** | Panel bên phải: tổng quan, Describe (khớp `kubectl describe`), YAML (sửa / so sánh), sự kiện, quan hệ, lịch sử, biểu đồ CPU/RAM, port Pod đang nghe. Thao tác: scale, restart, xoá, log, shell vào pod, port-forward. Mỗi nhãn có ⓘ giải thích kèm sơ đồ quan hệ. |
 | **Tạo / sửa** | Tạo bằng YAML (mẫu cho mọi loại, nhiều object, mở / kéo thả file, dry-run rồi tạo hoặc server-side apply), nhân bản. Secret / ConfigMap có form (loại TLS, Docker registry…, chọn file) và sửa từng key ngay trong panel: giá trị Secret che mặc định, chỉ admin xem được, có nhật ký. Xem [docs/secrets.md](docs/secrets.md). |
+| **Quản trị node** | Cordon / uncordon; drain như `kubectl drain`: xem trước pod nào được dời, pod nào bị bỏ qua (DaemonSet, static pod), pod nào cần `--force` / `--delete-emptydir-data`, PDB nào đang chặn; chạy nền qua Eviction API, có tiến độ từng pod, dừng được, bỏ qua pod kẹt Terminating (`--skip-wait-for-delete-timeout`). **Drain nhiều node** lần lượt (node sau chỉ bắt đầu khi node trước đã trống, dừng khi một node lỗi). Lịch sử drain được giữ qua lần khởi động lại. Sửa taints (mẫu có sẵn, cảnh báo NoExecute) và labels (label do kubelet / cloud đặt được giữ nguyên). Mỗi thao tác có lệnh kubectl tương đương và ghi nhật ký. |
 | **Helm** | Danh sách release, lịch sử, values, manifest, rollback, gỡ, quản lý repo, cài chart (cần `helm` trên máy chạy Kubemap). |
 | **Kiểm tra bảo mật** | Cấu hình ứng dụng (privileged, hostPath, chạy bằng root, thiếu limits, image `:latest`, token ServiceAccount quyền rộng…), điểm truy cập từ ngoài (LoadBalancer, NodePort, Ingress không TLS, hostPort…), “Ai làm được gì” (RBAC, câu hỏi “ai có thể đọc Secret?”). Mỗi mục có giải thích và YAML cách sửa. |
 | **Nhiều cluster** | Import kubeconfig ngay trên giao diện (kéo thả hoặc dán), đổi cluster/context lúc đang chạy. Kubeconfig lưu trên máy chạy Kubemap (`config/kubeconfigs/`, quyền 0600), không vào git. |
@@ -76,6 +77,7 @@ cũ của dự án để không mất cấu hình đã có.
 | `k8s-studio.auth.users` | | `tên:bcrypt:role,…` (role: `admin` / `viewer`) |
 | `k8s-studio.auth.remember-key` | tự sinh | Khoá ký cookie “Ghi nhớ đăng nhập”; không đặt thì tạo ngẫu nhiên một lần trong `config/secrets/remember-me.key` |
 | `k8s-studio.write.enabled` | `true` | `false` = chỉ đọc (ẩn và chặn scale/restart/xoá/sửa) |
+| `k8s-studio.drain-history-file` | `~/.k8s-studio/drains.json` | Lần drain gần nhất của mỗi node (để xem lại sau khi khởi động lại) |
 | `k8s-studio.kubeconfig-dir` | `config/kubeconfigs` | Nơi lưu kubeconfig import từ giao diện |
 | `k8s-studio.include-default-kubeconfig` | `true` | Cho chọn cả các context trong `~/.kube/config` |
 | `k8s-studio.system-namespaces` | `^kube-.*,…` | Regex các namespace “hệ thống” (gom lại, xếp cuối) |

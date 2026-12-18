@@ -6,7 +6,12 @@ import glob, json, os, re
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'main')
 VI = re.compile(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]', re.I)
 src = open(os.path.join(ROOT, 'resources/static/i18n/en.js'), encoding='utf-8').read()
-have = set(json.loads(src[src.index('{'):src.rindex('}') + 1]))
+# the I18N_EN object only (I18N_EN_RE follows it); en.js is JavaScript: drop /* comment */ lines and the last trailing comma
+body = src[src.index('window.I18N_EN = {') + len('window.I18N_EN = '):]
+body = body[:body.index('\n};') + 2]
+body = re.sub(r'^\s*/\*.*?\*/\s*$', '', body, flags=re.M | re.S)
+body = re.sub(r',\s*}$', '}', body.strip())
+have = set(json.loads(body))
 clean = lambda p: p.strip().strip(' ·:,—-–()[]').strip()
 missing = set()
 for f in glob.glob(ROOT + '/resources/static/*.js') + glob.glob(ROOT + '/resources/static/*.html'):

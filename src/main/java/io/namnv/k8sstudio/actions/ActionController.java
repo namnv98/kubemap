@@ -19,9 +19,11 @@ public class ActionController {
     private final PortScanService ports;
     private final SecretService secrets;
     private final SchemaService schemas;
+    private final NodeService nodes;
 
     public ActionController(ActionService actions, ManifestService manifests, RolloutService rollouts, AuditLog audit, CreateService creates,
-                            PortScanService ports, SecretService secrets, SchemaService schemas) {
+                            PortScanService ports, SecretService secrets, SchemaService schemas, NodeService nodes) {
+        this.nodes = nodes;
         this.schemas = schemas;
         this.secrets = secrets;
         this.creates = creates;
@@ -188,6 +190,66 @@ public class ActionController {
     @PutMapping("/configmap")
     public Map<String, String> updateConfigMap(@RequestBody ConfigMapUpdate u) {
         return ok(actions.updateConfigMap(u.namespace(), u.name(), u.resourceVersion(), u.data(), u.restart()));
+    }
+
+    // ------------------------------------------------------------------ nodes
+
+    public record CordonRequest(String name, boolean cordon) {}
+    /** name: one node; names: several, drained one after another */
+    public record DrainRequest(String name, List<String> names, boolean deleteEmptyDirData, boolean force, Integer gracePeriodSeconds,
+                               Integer timeoutSeconds, Integer skipWaitForDeleteTimeoutSeconds) {}
+    public record NodeRef(String name) {}
+    public record TaintsRequest(String name, List<NodeService.TaintSpec> add, List<NodeService.TaintSpec> remove) {}
+    public record LabelsRequest(String name, Map<String, String> set, List<String> remove) {}
+
+    @PostMapping("/node/cordon")
+    public Map<String, String> cordon(@RequestBody CordonRequest r) {
+        return ok(nodes.cordon(r.name(), r.cordon()));
+    }
+
+    /** read-only: what a drain would do with each pod on the node (evicted, skipped, needs force / emptyDir) */
+    @GetMapping("/node/drain/preview")
+    public NodeService.Preview drainPreview(@RequestParam String name) {
+        return nodes.preview(name);
+    }
+
+    /** starts a drain in the background (several nodes: one after another); poll GET /node/drain(s) for the progress */
+    @PostMapping("/node/drain")
+    public List<Map<String, Object>> drain(@RequestBody DrainRequest r) {
+        var o = new NodeService.DrainOptions(r.deleteEmptyDirData(), r.force(), r.gracePeriodSeconds(), r.timeoutSeconds(), r.skipWaitForDeleteTimeoutSeconds());
+        return nodes.startDrains(r.names() != null && !r.names().isEmpty() ? r.names() : r.name() == null ? List.of() : List.of(r.name()), o);
+    }
+
+    /** read-only: every node with its pod count (DaemonSet / static pods left out) and drain state */
+    @GetMapping("/node/list")
+    public List<NodeService.NodeSummary> nodeList() {
+        return nodes.summaries();
+    }
+
+    /** read-only: the running drains and the last drain of each node, of the connected cluster */
+    @GetMapping("/node/drains")
+    public List<Map<String, Object>> drains() {
+        return nodes.drainList();
+    }
+
+    @GetMapping("/node/drain")
+    public Map<String, Object> drainStatus(@RequestParam String name) {
+        return nodes.drainStatus(name);
+    }
+
+    @PostMapping("/node/drain/cancel")
+    public Map<String, String> cancelDrain(@RequestBody NodeRef r) {
+        return ok(nodes.cancelDrain(r.name()));
+    }
+
+    @PostMapping("/node/taints")
+    public Map<String, String> taints(@RequestBody TaintsRequest r) {
+        return ok(nodes.taints(r.name(), r.add(), r.remove()));
+    }
+
+    @PostMapping("/node/labels")
+    public Map<String, String> labels(@RequestBody LabelsRequest r) {
+        return ok(nodes.labels(r.name(), r.set(), r.remove()));
     }
 
     @GetMapping("/audit")
