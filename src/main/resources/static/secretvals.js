@@ -94,10 +94,12 @@ async function skReadFile(f) {
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return { name: f.name, size: buf.length, text, base64: btoa(bin) };
 }
+let skKubectl = () => '';
 const skKeyFrom = name => name.replace(/[^-._a-zA-Z0-9]/g, '_').slice(0, 253);
 
 async function skDelete(n, key) {
   const ok = await confirmAction({ title: `Xoá key ${key} của ${n.kind} ${n.name}`, ns: n.namespace, danger: true, confirmLabel: 'Xoá key',
+    cmd: kc.keyPatch(n, { oldKey: key, key: null }),
     body: `${skManagedHtml()}<p>Key <code>${esc(key)}</code> sẽ bị xoá khỏi ${esc(n.kind)} <b>${esc(n.name)}</b>. Pod đang đọc key này sẽ lỗi khi khởi động lại (hoặc mất file trong volume).</p>` });
   if (!ok) return;
   try {
@@ -135,7 +137,10 @@ async function skEdit(n, key, cur = {}) {
       <p class="muted">Còn trống cho key này: <b>${fmtBytes(free)}</b> (Kubernetes giới hạn cả ${esc(n.kind)} ở 1 MiB, các key khác đang dùng ${fmtBytes(others)}).</p>
       <p class="muted">Pod đọc ${n.kind} qua biến môi trường chỉ nhận giá trị mới khi được tạo lại (kubectl rollout restart); qua volume thì sau 1–2 phút.</p>
     </div>
-    <div class="m-foot"><button class="btn" data-m="cancel">Huỷ</button><button class="btn primary" data-m="ok">Lưu</button></div>`, box => {
+    <div class="m-foot">${kcButton(() => skKubectl(), 'btn')}<button class="btn" data-m="cancel">Huỷ</button><button class="btn primary" data-m="ok">Lưu</button></div>`, box => {
+    // the save as kubectl patch; an untouched binary value can't be written out (Kubemap never sends it here): kubectl edit
+    skKubectl = () => binary && !file ? kc.edit(n)
+      : kc.keyPatch(n, { oldKey: key || null, key: kin.value.trim() || '<tên-key>', value: file ? null : val.value, base64: file ? file.base64 : null });
     const val = box.querySelector('#skVal'), kin = box.querySelector('#skKey'), binBox = box.querySelector('#skBin'), drop = box.querySelector('#skDrop');
     const showBin = () => {
       binBox.innerHTML = file ? `${svgI(SK_I.file)}<b>${esc(file.name)}</b><small>${fmtBytes(file.size)} · file nhị phân, lưu nguyên dạng</small><button type="button" class="btn sm" id="skUnpick">Bỏ chọn</button>`
@@ -267,6 +272,7 @@ document.addEventListener('click', async e => {
   catch (err) { toast(err.message, 'err'); return; }
   if (!ws.length) { toast(`Không có Deployment / StatefulSet / DaemonSet nào dùng ${n.kind} ${n.name}`, 'err'); return; }
   const ok = await confirmAction({ title: `Restart workload dùng ${n.kind} ${n.name}`, ns: n.namespace, confirmLabel: 'Restart',
+    cmd: o => (o.checked || ws).map(w => kc.restart({ kind: w.kind, group: 'apps', namespace: n.namespace, name: w.name })).join('\n') || '# chưa chọn workload nào',
     body: `<p>Tạo lại lần lượt từng pod (rolling, như <code>kubectl rollout restart</code>) để nhận giá trị mới qua biến môi trường. Chọn workload:</p>
       ${ws.map(w => `<label class="chk"><input type="checkbox" checked data-val='${esc(JSON.stringify(w))}'> ${esc(w.kind)} <b>${esc(w.name)}</b></label>`).join('')}` });
   if (!ok || !ok.checked.length) return;

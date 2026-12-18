@@ -383,7 +383,7 @@ function helmPanelClosed() {
 }
 /* keyboard, as the grid: j/k move (the open panel follows), Enter opens, [ ] page, Esc closes the panel */
 document.addEventListener('keydown', e => {
-  if (!hm.open || e.ctrlKey || e.metaKey || e.altKey || !$('modal').hidden) return;
+  if (!hm.open || e.ctrlKey || e.metaKey || e.altKey || !$('modal').hidden || (typeof hr !== 'undefined' && hr.mode === 'repo')) return;
   const ae = document.activeElement;
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(ae?.tagName) || ae?.isContentEditable || ae?.closest?.('#detail')) return;
   const move = d => { if (!hm.rows.length) return; hm.cursor = Math.max(0, Math.min(hm.rows.length - 1, hm.cursor + d));

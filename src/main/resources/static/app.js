@@ -1396,7 +1396,7 @@ function showDetailRaw(n, refresh, opts = {}) {
   if (tab === 'yaml') renderYamlTab(n, refresh && sameNode);
   else if (tab === 'history') renderHistoryTab(n, refresh && sameNode);
   else if (tab === 'describe') renderDescribeTab(n, refresh && sameNode);
-  else patch('dpBody', tab === 'events' ? eventsTab(d) : tab === 'relations' ? relationsTab(n, rels) : overviewTab(n, d));
+  else patch('dpBody', tab === 'events' ? eventsTab(d, n) : tab === 'relations' ? relationsTab(n, rels) : overviewTab(n, d));
   const el = cy.getElementById(n.id);
   if (el.nonempty() && !el.selected()) { cy.$(':selected').unselect(); el.select(); }
   if (!n.missing) loadDetails(n);
@@ -1838,11 +1838,12 @@ function nodeDetails(nd) {
   return block('Khả dụng / Tổng', null, kv(cap), '', 'half') + block('Hệ thống', null, kv(sys), '', 'half');
 }
 
-function eventsTab(d) {
+function eventsTab(d, n) {
   if (!d) return `<div class="dp-loading"><div class="spinner"></div>Đang tải…</div>`;
   const evs = d.events || [];
-  if (!evs.length) return `<div class="dp-empty-tab">Không có event nào gần đây.<div class="sub">Kubernetes thường chỉ giữ event khoảng 1 giờ.</div></div>`;
-  return `<div class="timeline">${evs.map(e => `
+  const cmd = n ? kcLine(kc.events(n), '', true) : '';
+  if (!evs.length) return `${cmd}<div class="dp-empty-tab">Không có event nào gần đây.<div class="sub">Kubernetes thường chỉ giữ event khoảng 1 giờ.</div></div>`;
+  return `${cmd}<div class="timeline">${evs.map(e => `
     <div class="tl ${e.type === 'Warning' ? 'w' : ''}"><i></i>
       <div class="tl-h"><b>${esc(e.reason)}</b>${e.count > 1 ? `<span class="cnt">×${e.count}</span>` : ''}<span class="ago" title="${esc(e.last)}">${esc(age(e.last) || '')}</span></div>
       <div class="tl-m">${esc(e.message)}</div>${e.source ? `<div class="tl-s">${esc(e.source)}</div>` : ''}</div>`).join('')}</div>`;
@@ -1872,7 +1873,7 @@ async function renderHistoryTab(n, keep) {
     if (!r.ok) throw new Error(list.error || r.statusText);
     if ($('dpBody').dataset.key !== key) return;
     state.history = { id: n.id, list };
-    $('dpBody').innerHTML = `<div class="yaml-bar"><span class="muted small">${list.length} revision · ${n.kind === 'Deployment' ? 'lưu trong ReplicaSet cũ' : 'lưu trong ControllerRevision'} (giữ tối đa theo <code>revisionHistoryLimit</code>)</span>
+    $('dpBody').innerHTML = `${kcLine(kc.history(n), '', true)}<div class="yaml-bar"><span class="muted small">${list.length} revision · ${n.kind === 'Deployment' ? 'lưu trong ReplicaSet cũ' : 'lưu trong ControllerRevision'} (giữ tối đa theo <code>revisionHistoryLimit</code>)</span>
         <button class="tool" data-hist="reload"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5"/></svg>Tải lại</button></div>
       <div class="revs">${list.map(r => `<div class="rev ${r.current ? 'cur' : ''}">
         <div class="rev-h"><b>Revision ${r.revision}</b>${r.current ? '<span class="tag">đang chạy</span>' : ''}<span class="ago" title="${esc(r.created)}">${esc(age(r.created) || '')} trước</span></div>
@@ -1891,8 +1892,8 @@ async function renderDescribeTab(n, keep) {
   const key = 'describe:' + n.id;
   if (keep && $('dpBody').dataset.key === key) return;
   $('dpBody').dataset.key = key; $('dpBody').dataset.html = '';
-  $('dpBody').innerHTML = `<div class="yaml-tab">
-    <div class="yaml-bar"><code class="muted small" id="descCmd">describe …</code>
+  $('dpBody').innerHTML = `<div class="yaml-tab">${kcLine(kc.describe(n), '', true)}
+    <div class="yaml-bar"><span class="muted small">Sinh tại Kubemap, giống hệt kubectl describe</span>
       <button class="tool" data-desc="reload"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5"/></svg>Tải lại</button>
       <button class="tool" data-desc="copy">Sao chép</button></div>
     <pre class="describe" id="descText"><span class="muted">Đang tải…</span></pre></div>`;
@@ -1901,7 +1902,6 @@ async function renderDescribeTab(n, keep) {
     const body = await r.json();
     if ($('dpBody').dataset.key !== key) return;
     if (!r.ok) throw new Error(body.error || r.statusText);
-    $('descCmd').textContent = body.command;
     $('descText').innerHTML = highlightDescribe(body.text);
     $('descText').dataset.raw = body.text;
   } catch (e) {
@@ -1926,7 +1926,7 @@ async function renderYamlTab(n, keep) {
   const key = 'yaml:' + n.id;
   if (keep && $('dpBody').dataset.key === key) return;
   $('dpBody').dataset.key = key; $('dpBody').dataset.html = '';
-  $('dpBody').innerHTML = `<div class="yaml-tab">
+  $('dpBody').innerHTML = `<div class="yaml-tab">${kcLine(kc.get(n), '', true)}
     <div class="yaml-bar"><span class="muted small" id="yamlRv">Đang tải…</span>
       <button class="tool" data-yaml="reload"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5"/></svg>Tải lại</button>
       <button class="tool" data-yaml="copy">Sao chép</button>

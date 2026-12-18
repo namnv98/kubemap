@@ -120,14 +120,15 @@ function contextBar(ns) {
 }
 
 /* resolves true when the user confirms */
-function confirmAction({ title, ns, body, confirmLabel = 'Xác nhận', danger = false, requireText = null }) {
+/* cmd: the kubectl equivalent, shown under the body; a function gets the dialog's choices (collectChecks) and is re-run on change */
+function confirmAction({ title, ns, body, confirmLabel = 'Xác nhận', danger = false, requireText = null, cmd = null }) {
   return new Promise(resolve => {
     modalResolve = resolve;
     const gate = requireText ? `<label class="typecheck"><span>Gõ <code>${esc(requireText)}</code> để xác nhận</span><input id="confirmText" autocomplete="off" spellcheck="false" data-autofocus></label>` : '';
     openModal(`
       <div class="m-head"><h3>${esc(title)}</h3><button class="icon-btn sm" data-m="cancel" aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       ${contextBar(ns)}
-      <div class="m-body">${body}${gate}</div>
+      <div class="m-body">${body}${cmd ? kcLine(typeof cmd === 'function' ? () => cmd({}) : cmd, 'mKc') : ''}${gate}</div>
       <div class="m-foot"><button class="btn" data-m="cancel">Huỷ</button>
         <button class="btn primary ${danger ? 'danger' : ''}" data-m="ok" ${requireText ? 'disabled' : 'data-autofocus'}>${esc(confirmLabel)}</button></div>`,
       box => {
@@ -135,6 +136,7 @@ function confirmAction({ title, ns, body, confirmLabel = 'Xác nhận', danger =
           const b = e.target.closest('[data-m]');
           if (b && !b.disabled) closeModal(b.dataset.m === 'ok' ? collectChecks(box) : false);
         });
+        if (typeof cmd === 'function') box.addEventListener('change', () => kcUpdate(box.querySelector('#mKc'), cmd(collectChecks(box))));
         if (requireText) box.querySelector('#confirmText').addEventListener('input', e => {
           box.querySelector('[data-m=ok]').disabled = e.target.value.trim() !== requireText;
         });
@@ -245,14 +247,14 @@ $('detail').addEventListener('click', async e => {
     if (!Number.isInteger(to) || to < 0) return toast('Số replicas không hợp lệ', 'err');
     if (to === from) return toast('Số replicas không thay đổi', 'err');
     const hpa = state.graph.edges.find(x => x.type === 'scales' && x.target === n.id);
-    const ok = await confirmAction({ title: `Scale ${k} ${n.name}`, ns: n.namespace, confirmLabel: `Scale → ${to}`, danger: to === 0,
+    const ok = await confirmAction({ title: `Scale ${k} ${n.name}`, ns: n.namespace, confirmLabel: `Scale → ${to}`, danger: to === 0, cmd: kc.scale(n, to),
       body: `${mgrWarn(managerOf(n))}<div class="diff"><span class="old">${from}</span> → <span class="new">${to}</span> replicas</div>
         ${to === 0 ? '<p class="warn">Scale về 0 sẽ dừng toàn bộ pod của workload này.</p>' : ''}
         ${hpa ? '<p class="warn">Workload này có HPA — HPA có thể đổi lại số replicas ngay sau đó.</p>' : ''}` });
     if (ok) { state.scaleOpen = null; state.scaleValue = null; run('scale', () => api('POST', 'scale', { kind: n.kind, namespace: n.namespace, name: n.name, replicas: to })); }
   }
   if (act === 'restart') {
-    const ok = await confirmAction({ title: `Restart ${k} ${n.name}`, ns: n.namespace, confirmLabel: 'Restart',
+    const ok = await confirmAction({ title: `Restart ${k} ${n.name}`, ns: n.namespace, confirmLabel: 'Restart', cmd: kc.restart(n),
       body: `${mgrWarn(managerOf(n)?.tool === 'controller' ? null : managerOf(n))}<p>Tạo lại lần lượt từng pod (rolling restart, giống <code>kubectl rollout restart</code>). Pod được thay lần lượt theo chiến lược rollout của workload (maxSurge / maxUnavailable); StatefulSet và DaemonSet thường dừng pod cũ trước khi tạo pod mới.</p>` });
     if (ok) run('restart', () => api('POST', 'restart', { kind: n.kind, namespace: n.namespace, name: n.name }));
   }
@@ -260,7 +262,7 @@ $('detail').addEventListener('click', async e => {
     const kids = dependents(n);
     const kidsText = Object.entries(kids).map(([k, c]) => `${c} ${esc(k)}`).join(', ');
     const isPod = n.kind === 'Pod', managed = hasOwner(n.id);
-    const res = await confirmAction({ title: `Xoá ${k} ${n.name}`, ns: n.namespace, confirmLabel: `Xoá ${k}`, danger: true,
+    const res = await confirmAction({ title: `Xoá ${k} ${n.name}`, ns: n.namespace, confirmLabel: `Xoá ${k}`, danger: true, cmd: o => kc.delete(n, o),
       requireText: isPod ? null : n.name,
       body: `${mgrWarn(managerOf(n))}
         ${isPod ? (managed ? '<p>Pod này do một controller quản lý — nó sẽ <b>tạo pod mới</b> thay thế.</p>'
@@ -283,7 +285,7 @@ $('detail').addEventListener('click', async e => {
   }
   if (act === 'pause-rollout' || act === 'resume-rollout') {
     const p = act === 'pause-rollout';
-    const ok = await confirmAction({ title: `${p ? 'Tạm dừng' : 'Tiếp tục'} rollout ${n.name}`, ns: n.namespace, confirmLabel: p ? 'Tạm dừng' : 'Tiếp tục',
+    const ok = await confirmAction({ title: `${p ? 'Tạm dừng' : 'Tiếp tục'} rollout ${n.name}`, ns: n.namespace, confirmLabel: p ? 'Tạm dừng' : 'Tiếp tục', cmd: kc.pause(n, p),
       body: `${mgrWarn(managerOf(n))}${p ? '<p>Thay đổi pod template sau đó sẽ <b>không được triển khai</b> cho tới khi tiếp tục (giống <code>kubectl rollout pause</code>). Scale vẫn hoạt động.</p>'
         : '<p>Các thay đổi đang chờ sẽ được triển khai ngay.</p>'}` });
     if (ok) run(act, () => api('POST', 'pause', { namespace: n.namespace, name: n.name, paused: p }));
@@ -293,19 +295,19 @@ $('detail').addEventListener('click', async e => {
     const rev = list.find(r => String(r.revision) === b.dataset.rev), cur = list.find(r => r.current);
     if (!rev || !cur) return;
     if (act === 'hist-diff') return showRevisionDiff(n, rev, cur);
-    const ok = await confirmAction({ title: `Rollback ${k} ${n.name} về revision ${rev.revision}`, ns: n.namespace, confirmLabel: `Rollback → rev ${rev.revision}`,
+    const ok = await confirmAction({ title: `Rollback ${k} ${n.name} về revision ${rev.revision}`, ns: n.namespace, confirmLabel: `Rollback → rev ${rev.revision}`, cmd: kc.undo(n, rev.revision),
       body: `${mgrWarn(managerOf(n))}<p>Đưa pod template về như revision ${rev.revision} (giống <code>kubectl rollout undo --to-revision=${rev.revision}</code>). Một revision mới sẽ được tạo.</p>
         <div class="mf-diff" style="max-height:340px;border:1px solid var(--border);border-radius:8px">${renderYamlDiff(cur.template, rev.template)}</div>` });
     if (ok) run('rollback', async () => { const r = await api('POST', 'rollback', { kind: n.kind, namespace: n.namespace, name: n.name, revision: rev.revision }); state.history = null; return r; });
   }
   if (act === 'trigger') {
-    const ok = await confirmAction({ title: `Chạy ngay CronJob ${n.name}`, ns: n.namespace, confirmLabel: 'Chạy ngay',
+    const ok = await confirmAction({ title: `Chạy ngay CronJob ${n.name}`, ns: n.namespace, confirmLabel: 'Chạy ngay', cmd: kc.trigger(n),
       body: `<p>Tạo một Job từ template của CronJob (giống <code>kubectl create job --from=cronjob/${esc(n.name)}</code>), không đợi tới lịch.</p>` });
     if (ok) run('trigger', () => api('POST', 'cronjob/trigger', { kind: 'CronJob', namespace: n.namespace, name: n.name }));
   }
   if (act === 'suspend' || act === 'resume') {
     const s = act === 'suspend';
-    const ok = await confirmAction({ title: `${s ? 'Tạm dừng' : 'Tiếp tục'} CronJob ${n.name}`, ns: n.namespace, confirmLabel: s ? 'Tạm dừng' : 'Tiếp tục',
+    const ok = await confirmAction({ title: `${s ? 'Tạm dừng' : 'Tiếp tục'} CronJob ${n.name}`, ns: n.namespace, confirmLabel: s ? 'Tạm dừng' : 'Tiếp tục', cmd: kc.suspend(n, s),
       body: s ? '<p>Lịch chạy sẽ không tạo Job mới cho tới khi tiếp tục. Job đang chạy không bị ảnh hưởng.</p>' : '<p>CronJob chạy lại theo lịch <code>' + esc(n.info?.schedule || '') + '</code>.</p>' });
     if (ok) run(act, () => api('POST', 'cronjob/suspend', { namespace: n.namespace, name: n.name, suspend: s }));
   }
@@ -410,15 +412,15 @@ function mfMode(mode) {
   $('mfNote').hidden = !$('mfNote').innerHTML;
   $('mfFoot').innerHTML = {
     view: `<span class="muted mf-rv">resourceVersion ${esc(mf.m.resourceVersion)}</span>
-      <button class="btn" data-mf="copy">Sao chép</button>
+      ${kcButton(kc.get(mf.n), 'btn')}<button class="btn" data-mf="copy">Sao chép</button>
       ${w ? '<button class="btn primary" data-mf="edit">Sửa</button>' : ''}`,
     edit: `<span class="muted mf-rv">Ctrl+S để kiểm tra</span>
       <div class="seg mf-sm" role="radiogroup" aria-label="Cách lưu">
         <button type="button" role="radio" data-mf="sm-apply" class="${mf.saveMode !== 'replace' ? 'on' : ''}" aria-checked="${mf.saveMode !== 'replace'}" title="Chỉ gửi các field bạn sửa; field do controller khác quản lý được giữ (khuyên dùng)">Server-side apply</button>
         <button type="button" role="radio" data-mf="sm-replace" class="${mf.saveMode === 'replace' ? 'on' : ''}" aria-checked="${mf.saveMode === 'replace'}" title="Ghi đè toàn bộ object bằng YAML này (PUT); field không có trong YAML bị xoá">Thay thế (PUT)</button></div>
-      <button class="btn" data-mf="cancel">Huỷ thay đổi</button><button class="btn primary" data-mf="review">Xem thay đổi →</button>`,
+      ${kcButton(kc.edit(mf.n), 'btn')}<button class="btn" data-mf="cancel">Huỷ thay đổi</button><button class="btn primary" data-mf="review">Xem thay đổi →</button>`,
     diff: `<span class="muted mf-rv">${mf.saveMode === 'apply' ? 'Server-side apply' + (mf.force ? ' · <b style="color:var(--warn)">ép ghi đè field của manager khác</b>' : '') : 'Thay thế toàn bộ (PUT)'}</span>
-      <button class="btn" data-mf="back">← Sửa tiếp</button><button class="btn primary" data-mf="save">Lưu vào cluster</button>`,
+      ${kcButton(mfKubectl, 'btn')}<button class="btn" data-mf="back">← Sửa tiếp</button><button class="btn primary" data-mf="save">Lưu vào cluster</button>`,
   }[mode];
   if (mode === 'edit') { mf.editor.refresh(); mf.editor.focus(); }
 }
@@ -449,6 +451,11 @@ async function mfClick(e) {
   if (a === 'save') mfSave();
 }
 
+/* the save as one kubectl command; a Secret's YAML has its values masked, so that one goes through kubectl edit */
+function mfKubectl() {
+  if (mf.m.secret) return kc.edit(mf.n);
+  return kc.manifest(mf.editor.getValue(), mf.saveMode === 'replace' ? 'replace' : 'ssa', mf.n.namespace, mf.force);
+}
 function mfBody(dryRun) {
   const restart = [...$('mfDiff').querySelectorAll('input[data-val]:checked')].map(c => JSON.parse(c.dataset.val));
   return { kind: mf.n.kind, namespace: mf.n.namespace || '', name: mf.n.name, resourceVersion: mf.m.resourceVersion,

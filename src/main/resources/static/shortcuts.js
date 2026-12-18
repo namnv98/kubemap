@@ -12,7 +12,7 @@ const CMD_KINDS = {
   sc: 'StorageClass', no: 'Node', node: 'Node', nodes: 'Node', hpa: 'HorizontalPodAutoscaler', pdb: 'PodDisruptionBudget',
   netpol: 'NetworkPolicy', sa: 'ServiceAccount', role: 'Role', rb: 'RoleBinding', crole: 'ClusterRole', crb: 'ClusterRoleBinding',
 };
-const CMD_VIEWS = { grid: 'grid', g: 'grid', tl: 'timeline', events: 'timeline', ev: 'timeline', helm: 'helm', sec: 'security', security: 'security', rbac: 'security' };
+const CMD_VIEWS = { grid: 'grid', g: 'grid', tl: 'timeline', events: 'timeline', ev: 'timeline', helm: 'helm', sec: 'security', security: 'security', rbac: 'security', kubectl: 'kubectl', kc: 'kubectl' };
 
 $('cmdbar').innerHTML = `<div class="cb-row"><span class="cb-p">:</span><input id="cmdIn" autocomplete="off" spellcheck="false" aria-label="Lệnh"
   placeholder="Gõ lệnh: po, deploy, svc, ns shop, helm…"><kbd class="cb-k">Enter</kbd></div><div class="cb-hint" id="cmdHint"></div>`;

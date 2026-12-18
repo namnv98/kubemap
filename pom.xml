@@ -39,6 +39,12 @@
       <artifactId>kubernetes-client</artifactId>
       <version>${fabric8.version}</version>
     </dependency>
+    <!-- a real terminal (PTY) for the kubectl console: kubectl edit / exec -it / run -it work as in a shell -->
+    <dependency>
+      <groupId>org.jetbrains.pty4j</groupId>
+      <artifactId>pty4j</artifactId>
+      <version>0.13.11</version>
+    </dependency>
   </dependencies>
 
   <build>

@@ -116,8 +116,7 @@ $('grid').innerHTML = `
         <select class="gv-kindsel" id="gvKindSel" aria-label="Loại tài nguyên"></select>
         <div class="gv-title" id="gvTitle"></div>
         <div class="gv-infow" id="gvInfoWrap" hidden><button class="icon-btn sm gv-ibtn" id="gvInfoBtn" aria-expanded="false" aria-controls="gvInfo"
-          title="Loại tài nguyên này là gì?"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
-          <div class="gv-pop gv-kinfo" id="gvInfo" role="dialog" aria-label="Giải thích loại tài nguyên" hidden></div></div>
+          title="Tài liệu: loại tài nguyên này là gì?"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button></div>
         <div class="search sm"><svg class="i lead" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
           <input id="gvQ" type="search" placeholder="Tìm… hoặc ns:shop  restarts>3  app=cart" autocomplete="off" aria-label="Tìm và lọc trong bảng"></div>
         <div class="gv-helpw"><button class="icon-btn sm" id="gvHelpBtn" title="Cú pháp lọc" aria-expanded="false">?</button><div class="gv-pop gv-help" id="gvHelp" hidden></div></div>
@@ -132,13 +131,18 @@ $('grid').innerHTML = `
         <div class="gv-colw" id="gvColWrap"></div>
         <span class="gv-count" id="gvCount"></span>
         <div class="spacer"></div>
+        ${kcButton(() => gvKubectl(), 'btn sm', true, true)}
         <button class="btn sm primary gv-new" id="gvNew" hidden title="Tạo tài nguyên mới từ YAML (mẫu theo loại đang xem)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tạo</button>
-        <label class="gv-size">Mỗi trang <select id="gvSize" aria-label="Số dòng mỗi trang">${[25, 50, 100, 200].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
-        <nav class="gv-pages" id="gvPages" aria-label="Phân trang"></nav>
       </div>
       <div class="gv-active" id="gvActive" hidden></div>
+      <!-- the kind's documentation: a full page in place of the table (ⓘ toggles, Esc goes back) -->
+      <div class="gv-doc gv-kinfo kp" id="gvInfo" role="region" aria-label="Tài liệu loại tài nguyên" hidden></div>
       <div class="gv-wrap" tabindex="0" id="gvWrap" aria-label="Bảng tài nguyên"></div>
-      <div class="gv-foot" id="gvFoot"><kbd>j</kbd>/<kbd>k</kbd> di chuyển · <kbd>Enter</kbd> mở · <kbd>d</kbd> describe · <kbd>y</kbd> YAML · <kbd>l</kbd> log · <kbd>[</kbd>/<kbd>]</kbd> trang · <kbd>:</kbd> lệnh · <kbd>?</kbd> phím tắt</div>
+      <!-- paging lives under the table (the filter bar above stays one line) -->
+      <div class="gv-foot gv-pgfoot" id="gvFoot"><span class="gv-keys"><kbd>j</kbd>/<kbd>k</kbd> di chuyển · <kbd>Enter</kbd> mở · <kbd>d</kbd> describe · <kbd>y</kbd> YAML · <kbd>l</kbd> log · <kbd>[</kbd>/<kbd>]</kbd> trang · <kbd>:</kbd> lệnh · <kbd>?</kbd> phím tắt</span>
+        <span class="spacer"></span>
+        <label class="gv-size">Mỗi trang <select id="gvSize" aria-label="Số dòng mỗi trang">${[25, 50, 100, 200].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+        <nav class="gv-pages" id="gvPages" aria-label="Phân trang"></nav></div>
     </div>
   </div>`;
 /* sidebar groups (built-in kinds not listed here fall into "Khác"; custom resources of other API groups go to "Tuỳ chỉnh (CRD)", by group) */
@@ -343,6 +347,15 @@ function gridScope() {
   return p;
 }
 $('gvNew').onclick = () => typeof openCreate === 'function' && openCreate({ key: gridTabKey() });
+/* kubectl get for the table: its kind, the namespaces it shows (one: -n, several: -A filtered by grep) */
+function gvKubectl() {
+  const s = gv.kinds.get(gridTabKey())?.sample || { kind: gv.kind };
+  const cur = currentNs();
+  const nss = gv.ns.size ? [...gv.ns] : state.nsMulti && [...state.nsMulti].length ? [...state.nsMulti] : cur && cur !== CLUSTER && cur !== '*' ? [cur] : [];
+  if (!s.namespace) return `kubectl get ${kcRes(s)} -o wide`;
+  if (nss.length === 1) return `kubectl get ${kcRes(s)}${kcNs(nss[0])} -o wide`;
+  return `kubectl get ${kcRes(s)} -A -o wide` + (nss.length ? ` | grep -E '^(NAMESPACE|${nss.join('|')}) '` : '');
+}
 function gridTabKey() { // the kind picked (a section key, or a plain kind from ":po")
   if (gv.kinds.has(gv.kind)) return gv.kind;
   for (const [k, x] of gv.kinds) if (x.sample.kind === gv.kind) return k;
@@ -463,10 +476,12 @@ function paintGrid() {
   $('gvKindSel').innerHTML = selGroups.filter(g => g[1].length).map(([name, ks]) => `<optgroup label="${esc(name)}">${ks.map(k =>
     `<option value="${esc(k)}" ${tab === k ? 'selected' : ''}>${esc(label(k))} (${cnt(k)})</option>`).join('')}</optgroup>`).join('');
   $('gvInfoWrap').hidden = !tab;
+  if (!tab && gv.info) toggleKindInfo(false);
   if (tab) {
     const t0 = sample(tab);
-    if (gv.infoFor !== tab) { gv.infoFor = tab; gv.info = false; $('gvInfo').hidden = true; $('gvInfoBtn').setAttribute('aria-expanded', 'false'); }
+    const kindChanged = gv.infoFor !== tab; gv.infoFor = tab;
     gv.infoNode = t0; gv.infoKinds = new Map(order.map(k => [sample(k).kind, k]));
+    if (kindChanged && gv.info) { toggleKindInfo(true); $('gvInfo').scrollTop = 0; } // the doc page stays open: show the new kind's
     $('gvTitle').innerHTML = `<span class="k" style="--c:${kindInfo(t0).color}">${icon(iconKind(t0))}</span><b>${esc(label(tab))}</b>${t0.group ? `<span class="grp">${esc(t0.group)}</span>` : ''}`;
   }
   const d = gv.dataKey === tab ? gv.data : null;
@@ -571,7 +586,7 @@ function renderGridFilters(tab, nsCounts, toks, hc, nsCol) {
   // the filter sentence: "Hiện <kind> trong <namespaces> có tình trạng <health> sắp theo <column>"
   $('gvSentKind').innerHTML = ($('gvTitle').querySelector('.k')?.outerHTML || '') + esc($('gvTitle').querySelector('b')?.textContent || '');
   $('gvSentIn').hidden = !nsCol;
-  if ($('gvInfoWrap').parentElement !== $('gvSent')) $('gvSentKind').after($('gvInfoWrap')); // "what is this kind?" next to its name
+  if ($('gvInfoWrap').nextElementSibling !== $('gvQ').closest('.search')) $('gvQ').closest('.search').before($('gvInfoWrap')); // "what is this kind?" just left of the search box
   $('gvHBtn').innerHTML = `<span class="tdots">${(gv.health.size ? HF.filter(([h]) => gv.health.has(h)) : HF).map(([h]) => `<i style="background:var(--${h})"></i>`).join('')}</span>`
     + (gv.health.size ? HF.filter(([h]) => gv.health.has(h)).map(([, l]) => l).join(', ') : 'bất kỳ') + TOK_CARET;
   $('gvHBtn').classList.toggle('set', gv.health.size > 0); $('gvHBtn').setAttribute('aria-expanded', String(!!gv.hOpen)); $('gvHPop').hidden = !gv.hOpen;
@@ -652,42 +667,92 @@ const PI_ICONS = {
   dia: '<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4.5v7"/>',
   use: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/>',
   tip: '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  cmp: '<path d="M8 4v16M16 4v16"/><path d="M4 8h4M16 16h4M4 16h4M16 8h4"/>',
+  how: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  bug: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5M11 8v3.5M11 14h.01"/>',
   rel: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 };
 const piHead = (ic, t) => `<h4 class="pi-h pi-${ic}"><svg class="i" viewBox="0 0 24 24">${PI_ICONS[ic]}</svg><span>${t}</span></h4>`;
 const piLike = t => `<div class="ki-like">${piHead('like', 'Hình dung')}<p>${esc(t)}</p></div>`;
 const PI_DOC = '<svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+/* the kind's doc page: the content across the width, a sticky side rail with the page's contents (lit while
+ * reading), quick facts, related kinds and the official docs link */
+/* API group of the built-in kinds (the table samples carry a group only for custom resources) */
+const BUILTIN_GROUP = Object.fromEntries(Object.entries({
+  'core (v1)': 'Pod Service Endpoints ConfigMap Secret Namespace Node PersistentVolume PersistentVolumeClaim ServiceAccount ResourceQuota LimitRange ReplicationController PodTemplate Event ComponentStatus Binding',
+  apps: 'Deployment StatefulSet DaemonSet ReplicaSet ControllerRevision',
+  batch: 'Job CronJob',
+  autoscaling: 'HorizontalPodAutoscaler',
+  policy: 'PodDisruptionBudget',
+  'networking.k8s.io': 'Ingress IngressClass NetworkPolicy IPAddress ServiceCIDR',
+  'discovery.k8s.io': 'EndpointSlice',
+  'storage.k8s.io': 'StorageClass CSIDriver CSINode CSIStorageCapacity VolumeAttachment VolumeAttributesClass',
+  'scheduling.k8s.io': 'PriorityClass',
+  'node.k8s.io': 'RuntimeClass',
+  'rbac.authorization.k8s.io': 'Role RoleBinding ClusterRole ClusterRoleBinding',
+  'certificates.k8s.io': 'CertificateSigningRequest ClusterTrustBundle PodCertificateRequest',
+  'admissionregistration.k8s.io': 'MutatingWebhookConfiguration ValidatingWebhookConfiguration ValidatingAdmissionPolicy ValidatingAdmissionPolicyBinding MutatingAdmissionPolicy MutatingAdmissionPolicyBinding',
+  'coordination.k8s.io': 'Lease',
+  'apiregistration.k8s.io': 'APIService',
+  'flowcontrol.apiserver.k8s.io': 'FlowSchema PriorityLevelConfiguration',
+  'apiextensions.k8s.io': 'CustomResourceDefinition',
+  'resource.k8s.io': 'ResourceClaim ResourceClaimTemplate DeviceClass ResourceSlice',
+}).flatMap(([g, ks]) => ks.split(' ').map(k => [k, g])));
+function kindDocPage(n, k, d, { list, flow, rel, url }) {
+  const secs = []; // [id, label, html] in reading order: the contents list is built from it
+  if (d.like) secs.push(['kp-like', 'Hình dung', piLike(d.like)]);
+  if (flow) secs.push(['kp-dia', 'Sơ đồ', `<div class="ki-s ki-dia">${piHead('dia', 'Cách các phần nối với nhau')}<div class="ki-box">${flow}</div></div>`]);
+  (d.sections || []).forEach((x, i) => secs.push([`kp-s${i}`, x.t, `<div class="ki-s ki-more">${piHead(x.ic || 'tip', esc(x.t))}<ul>${x.items.map(it => Array.isArray(it)
+    ? `<li><b>${esc(it[0])}</b> <span>${esc(it[1])}</span></li>` : `<li>${esc(it)}</li>`).join('')}</ul></div>`]));
+  if (d.use?.length) secs.push(['kp-use', 'Dùng khi', list('use', 'Dùng khi', d.use)]);
+  if (d.tips?.length) secs.push(['kp-tip', 'Lưu ý', list('tip', 'Lưu ý', d.tips)]);
+  const PAIR = new Set(['kp-use', 'kp-tip']), pair = secs.filter(x => PAIR.has(x[0])); // the two short lists side by side
+  const count = gv.kinds.get(gv.infoFor)?.count ?? (gv.dataKey === gv.infoFor ? gv.data?.kindTotal : null) ?? 0; // not listed = none in scope
+  const canNew = state.writeEnabled && typeof openCreate === 'function';
+  const api = n.group || BUILTIN_GROUP[n.kind];
+  const facts = [...(api ? [['Nhóm API', api]] : []), ['Phạm vi', kindScope(n) === 'cluster' ? 'cấp cluster' : 'trong namespace'], ['Trong cluster', count ? String(count) : 'chưa có']];
+  return `<div class="ki-top kp-top"><span class="k" style="--c:${k.color}">${icon(iconKind(n))}</span>
+      <div><b>${esc(n.kind)}</b></div>
+      <div class="kp-acts"><button class="btn sm" data-kclose title="Quay lại bảng (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 10h18M9 10v9"/></svg>Bảng${count ? ` <span class="kp-n">${count}</span>` : ''}</button>
+        ${canNew ? `<button class="btn sm primary" data-knew title="Tạo ${esc(n.kind)} mới từ YAML"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tạo</button>` : ''}</div></div>
+    <div class="kp-grid">
+      <article class="kp-main"><p class="ki-what">${esc(d.what)}</p>${secs.filter(x => !PAIR.has(x[0])).map(([id, , h]) => `<section id="${id}" class="kp-sec">${h}</section>`).join('')}
+        ${pair.length ? `<div class="kp-pair">${pair.map(([id, , h]) => `<section id="${id}" class="kp-sec">${h}</section>`).join('')}</div>` : ''}</article>
+      <aside class="kp-rail">
+        <div class="kp-box"><div class="kp-rh">Trên trang này</div><nav class="kp-toc" aria-label="Trên trang này">${secs.map(([id, t]) => `<a href="#${id}" data-ktoc="${id}">${esc(t)}</a>`).join('')}</nav></div>
+        <div class="kp-box"><div class="kp-rh">Thông tin</div><dl>${facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(String(b))}</dd>`).join('')}</dl></div>
+        ${rel ? `<div class="kp-box"><div class="kp-rh">Liên quan</div><div class="ki-rels">${rel}</div></div>` : ''}
+        ${url ? `<div class="kp-box"><a class="ki-doc" href="${esc(url)}" target="_blank" rel="noopener">Tài liệu chính thức ${PI_DOC}</a></div>` : ''}
+      </aside>
+    </div>`;
+}
+/* the contents list follows the reading position: the last section whose top has passed under the sticky header */
+function kpSpy() {
+  const pop = $('gvInfo'), toc = pop.querySelector('.kp-toc'); if (!toc) return;
+  const top = pop.getBoundingClientRect().top + (pop.querySelector('.kp-top')?.offsetHeight || 0) + 24;
+  let cur = null;
+  pop.querySelectorAll('.kp-sec').forEach(x => { if (x.getBoundingClientRect().top <= top) cur = x.id; });
+  if (pop.scrollTop + pop.clientHeight >= pop.scrollHeight - 4) cur = [...pop.querySelectorAll('.kp-sec')].pop()?.id || cur; // the end: the last one
+  toc.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.ktoc === (cur || toc.querySelector('a')?.dataset.ktoc)));
+}
+$('gvInfo').addEventListener('scroll', kpSpy, { passive: true });
 function toggleKindInfo(on) {
   gv.info = on; $('gvInfo').hidden = !on; $('gvInfoBtn').setAttribute('aria-expanded', String(on));
+  $('gvInfo').closest('.gv-main').classList.toggle('doc-on', on);
   if (!on || !gv.infoNode) return;
   const n = gv.infoNode, k = kindInfo(n), d = (!n.group || knownCR(n)) && KIND_DOCS[n.kind] || CUSTOM_DOC;
   const list = (ic, t, xs) => (xs && xs.length ? `<div class="ki-s ki-${ic}">${piHead(ic, t)}<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
   const rel = (d.rel || []).map(r => {
     const tab = gv.infoKinds.get(r), c = (KINDS[r] || KNOWN_CR[r] || CUSTOM).color;
-    return tab ? `<button class="ki-rel" data-kgo="${esc(tab)}" style="--c:${c}" title="Xem danh sách ${esc(r)}">${icon(r)}${esc(r)}</button>`
+    return tab ? `<button class="ki-rel" data-kgo="${esc(tab)}" style="--c:${c}" title="Xem tài liệu ${esc(r)}">${icon(r)}${esc(r)}</button>`
                : `<span class="ki-rel off" style="--c:${c}" title="Cluster đang không có ${esc(r)} nào (theo bộ lọc hiện tại)">${icon(r)}${esc(r)}</span>`;
   }).join('');
   const url = d.doc ? (/^https?:/.test(d.doc) ? d.doc : K8S_DOCS + d.doc) : null;
   // how the pieces connect: a diagram (diagram.js); its boxes open their kind's list
-  const flow = typeof kdHtml === 'function' ? kdHtml(kdGraph(d), n.kind, gv.infoKinds) : '';
-  const scope = kindScope(n) === 'cluster' ? 'Tài nguyên cấp cluster' : kindScope(n) === 'namespaced' ? 'Tài nguyên trong namespace' : '';
-  const cols = list('use', 'Dùng khi', d.use) + list('tip', 'Lưu ý', d.tips);
-  $('gvInfo').innerHTML = `<div class="ki-top"><span class="k" style="--c:${k.color}">${icon(iconKind(n))}</span>
-      <div><b>${esc(n.kind)}</b><span class="ki-tags">${n.group ? `<span class="ki-tag mono">${esc(n.group)}</span>` : ''}${scope ? `<span class="ki-tag">${esc(scope)}</span>` : ''}</span></div>
-      <button class="icon-btn sm ki-x" data-kclose title="Đóng (Esc)" aria-label="Đóng"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="ki-body">
-      <p class="ki-what">${esc(d.what)}</p>
-      ${d.like ? piLike(d.like) : ''}
-      ${flow ? `<div class="ki-s ki-dia">${piHead('dia', 'Cách các phần nối với nhau')}<div class="ki-box">${flow}</div></div>` : ''}
-      ${cols ? `<div class="ki-cols">${cols}</div>` : ''}
-      ${rel || url ? `<div class="ki-foot">${rel ? `<div class="ki-s">${piHead('rel', 'Liên quan')}<div class="ki-rels">${rel}</div></div>` : '<span></span>'}
-        ${url ? `<a class="ki-doc" href="${esc(url)}" target="_blank" rel="noopener">Tài liệu chính thức ${PI_DOC}</a>` : ''}</div>` : ''}
-    </div>`;
-  // keep it on screen: shift left when the popover would run past the right edge
-  const pop = $('gvInfo'); pop.style.left = '';
-  const over = pop.getBoundingClientRect().right - (innerWidth - 12);
-  if (over > 0) pop.style.left = -over + 'px';
-  if (typeof kdDraw === 'function') requestAnimationFrame(() => kdDraw(pop));
+  const flow = d.graphs ? d.graphs.map(x => `<div class="kd-sub">${esc(x.title)}</div>${kdHtml(x.graph, n.kind, gv.infoKinds)}`).join('') : (typeof kdHtml === 'function' ? kdHtml(kdGraph(d), n.kind, gv.infoKinds) : '');
+  $('gvInfo').innerHTML = kindDocPage(n, k, d, { list, flow, rel, url });
+  if (typeof kdDraw === 'function') requestAnimationFrame(() => { kdDraw($('gvInfo')); kpSpy(); });
 }
 /* menu sections above the resource kinds: Tổng quan (events, Helm) and Bảo mật (its three areas; the open one lists its items) */
 const NAV_TL = '<svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>';
@@ -714,7 +779,8 @@ function appNavTop(nq) {
   if (typeof tl !== 'undefined' && hitNav(nq, 'Sự kiện')) items.push(navItem('data-appv="timeline"', { on: tlOn, c: '#6366f1', svg: NAV_TL, label: 'Sự kiện' }));
   items.push(...appNavHelm(nq)); // Helm releases: a view, not a kind
   if (typeof rg !== 'undefined' && hitNav(nq, 'Registry')) items.push(navItem('data-appv="registry"', { on: rg.open, c: '#0ea5e9', svg: RG_IC.reg, label: 'Registry' }));
-  return navSection('Tổng quan', items, { cur: graphOn || tlOn || (typeof hm !== 'undefined' && hm.open) || (typeof rg !== 'undefined' && rg.open) });
+  if (typeof kx !== 'undefined' && hitNav(nq, 'kubectl')) items.push(navItem('data-appv="kubectl"', { on: kx.open, c: '#326ce5', svg: KX_ICON, label: 'kubectl' }));
+  return navSection('Tổng quan', items, { cur: graphOn || tlOn || (typeof hm !== 'undefined' && hm.open) || (typeof rg !== 'undefined' && rg.open) || (typeof kx !== 'undefined' && kx.open) });
 }
 /* Helm releases: an entry of "Tổng quan" (a view, not a kind) */
 function appNavHelm(nq) {
@@ -821,9 +887,13 @@ $('grid').addEventListener('click', e => {
   if (nsv) { const x = nsv.dataset.nsv; nsv.checked ? gv.ns.add(x) : gv.ns.delete(x); gv.page = 0; renderGrid(); return; }
   if (e.target.closest('[data-nsall]')) { gv.ns.clear(); gv.page = 0; renderGrid(); return; }
   if (e.target.closest('#gvInfoBtn')) { toggleKindInfo(!gv.info); return; }
+  const toc = e.target.closest('[data-ktoc]');
+  if (toc) { e.preventDefault(); const sec = $(toc.dataset.ktoc), pop = $('gvInfo');
+    pop.scrollTo({ top: sec.offsetTop - (pop.querySelector('.kp-top')?.offsetHeight || 0) - 20, behavior: 'smooth' }); return; }
+  if (e.target.closest('[data-knew]')) { $('gvNew').click(); return; }
   if (e.target.closest('[data-kclose]')) { toggleKindInfo(false); $('gvInfoBtn').focus(); return; }
   const kg = e.target.closest('[data-kgo]');
-  if (kg) { toggleKindInfo(false); gridKind(kg.dataset.kgo); return; }
+  if (kg) { gridKind(kg.dataset.kgo); return; } // a related kind: its doc page (the page stays open on kind change)
   if (e.target.closest('#gvHelpBtn')) { gv.help = !gv.help; $('gvHelp').hidden = !gv.help; $('gvHelpBtn').setAttribute('aria-expanded', gv.help); if (gv.help) renderHelp(); return; }
   const hq = e.target.closest('[data-hq]');
   if (hq) { $('gvQ').value = hq.dataset.hq; gv.q = hq.dataset.hq; gv.help = false; $('gvHelp').hidden = true; gv.page = 0; renderGrid(); $('gvQ').focus(); return; }
@@ -859,10 +929,9 @@ document.addEventListener('pointerdown', e => {
   if (gv.nsOpen && !e.target.closest('#gvNsWrap')) { gv.nsOpen = false; renderGrid(); }
   if (gv.hOpen && !e.target.closest('.gv-hw')) { gv.hOpen = false; renderGrid(); }
   if (gv.sortOpen && !e.target.closest('.gv-sw')) { gv.sortOpen = false; renderGrid(); }
-  if (gv.info && !e.target.closest('#gvInfoWrap')) toggleKindInfo(false);
   if (gv.help && !e.target.closest('.gv-helpw')) { gv.help = false; $('gvHelp').hidden = true; $('gvHelpBtn').setAttribute('aria-expanded', 'false'); }
 });
-// Esc closes the kind explanation before the global shortcuts see it
+// Esc leaves the doc page (back to the table) before the global shortcuts see it
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && gv.info) { e.stopPropagation(); e.preventDefault(); toggleKindInfo(false); $('gvInfoBtn').focus(); } }, true);
 $('gvMini').addEventListener('click', () => { gv.mini = !gv.mini; store.set('grid2.mini', gv.mini ? '1' : '0'); renderGrid(); });
 $('gvNavQ').addEventListener('input', e => { gv.navQ = e.target.value.trim(); renderGrid(); });

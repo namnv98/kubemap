@@ -35,6 +35,12 @@ public class EventsController {
         return Map.of("now", System.currentTimeMillis(), "events", items(namespace));
     }
 
+    /** deleted from the cluster: not on the diagram AND not in the informer cache. The diagram leaves out objects that
+     *  still exist (old ReplicaSets scaled to 0, kube-root-ca.crt…), so the diagram alone would call those deleted. */
+    private boolean gone(String id, Item r, Set<String> inGraph) {
+        return !inGraph.contains(id) && cache.find(r.kind(), r.namespace(), r.name()).isEmpty();
+    }
+
     private List<Item> items(String namespace) {
         boolean all = namespace.isBlank() || "*".equals(namespace);
         List<Item> out = new ArrayList<>();
@@ -182,7 +188,7 @@ public class EventsController {
                     .sorted((a, b) -> Long.compare(b.getValue().stream().mapToLong(Item::last).max().orElse(0), a.getValue().stream().mapToLong(Item::last).max().orElse(0)))
                     .map(o -> { Item r = objRef.get(o.getKey());
                         return Map.<String, Object>of("id", o.getKey(), "kind", r.kind(), "ns", Objects.requireNonNullElse(r.namespace(), ""), "name", r.name(),
-                                "gone", !inGraph.contains(o.getKey()), "evs", o.getValue()); }).toList();
+                                "gone", gone(o.getKey(), r, inGraph), "evs", o.getValue()); }).toList();
             // the group's own lane: its events merged per (type, reason) — a few spans instead of one per pod
             Map<String, Item> merged = new LinkedHashMap<>();
             x.objs.values().stream().flatMap(List::stream).forEach(e -> merged.merge(e.type() + "|" + e.reason(), e, (a, b) -> new Item(a.uid(), a.type(), a.reason(),
@@ -209,6 +215,8 @@ public class EventsController {
         out.put("reasons", reasons);
         out.put("warnReasons", wr.size());
         out.put("rate", Map.of("normal", normal, "warn", warn, "bucketMs", bucket));
+        // the oldest occurrence the API server still holds (events expire, --event-ttl): what "all" really covers
+        out.put("oldest", every.stream().mapToLong(Item::first).min().orElse(now));
         out.put("groups", rows);
         return out;
     }

@@ -57,6 +57,7 @@ async function openPortForward(n) {
         : `<p class="muted">Không khai báo port nào.</p><label class="pf-local">Cổng đích <input id="pfCustom" type="number" min="1" max="65535" placeholder="vd. 8080"></label>`}
       <label class="pf-local">Cổng local trên máy này <input id="pfLocal" type="number" min="1024" max="65535" placeholder="tự chọn"></label>
       <p class="muted pf-hint">Mở trên máy chạy Kubemap (127.0.0.1). Máy khác vào qua “Mở qua web” hoặc đường hầm TCP trong danh sách port-forward. ${n.kind !== 'Pod' ? 'Kết nối tới một pod đang ready (giống <code>kubectl port-forward</code>, không cân bằng tải).' : ''}</p>
+      ${kcLine(kc.portForward(n, ports[0]?.port, ''), 'pfKc')}
       ${existing.length ? `<p class="pf-hint">Đang mở: ${existing.map(f => `<a href="http://127.0.0.1:${f.localPort}" target="_blank" rel="noopener">127.0.0.1:${f.localPort}</a> → ${f.port}`).join(', ')}</p>` : ''}
     </div>
     <div class="m-foot"><button class="btn" data-close>Huỷ</button><button class="btn primary" id="pfStart">Mở port-forward</button></div>`,
@@ -76,6 +77,9 @@ async function openPortForward(n) {
           pf.open = f.id; openPfList(); // show the remote-access options of the new forward
         } catch (x) { btn.disabled = false; btn.textContent = 'Mở port-forward'; toast(x.message, 'err'); }
       });
+      const kcSync = () => { const sel = box.querySelector('input[name=pfport]:checked')?.value;
+        kcUpdate(box.querySelector('#pfKc'), kc.portForward(n, sel && sel !== 'custom' ? sel : box.querySelector('#pfCustom').value, box.querySelector('#pfLocal').value)); };
+      box.addEventListener('input', kcSync); box.addEventListener('change', kcSync);
       box.addEventListener('focusin', e => { if (e.target.id === 'pfCustom') { const c = box.querySelector('input[value=custom]'); if (c) c.checked = true; } });
     });
 }

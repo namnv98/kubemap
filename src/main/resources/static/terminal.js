@@ -34,19 +34,28 @@ async function openTerminal(ns, pod) {
   connectTerminal();
 }
 
+/* xterm colours for the page theme; terminals already open follow when the theme is switched */
+function xtermTheme() {
+  return document.documentElement.dataset.theme !== 'light'
+    ? { background: '#0b0e14', foreground: '#e6eaf2', cursor: '#7b97ff', selectionBackground: '#33416a' }
+    : { background: '#ffffff', foreground: '#1b2130', cursor: '#3b57d6', selectionBackground: '#c9d4fb' };
+}
+const xtermThemed = new Set();
+new MutationObserver(() => xtermThemed.forEach(x => { x.options.theme = xtermTheme(); }))
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
 function connectTerminal() {
   disconnectTerminal();
   $('termBody').innerHTML = '';
-  const dark = document.documentElement.dataset.theme !== 'light';
   const xt = term.xterm = new Terminal({
     cursorBlink: true, fontSize: 13, scrollback: 5000, convertEol: false,
     fontFamily: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-    theme: dark ? { background: '#0b0e14', foreground: '#e6eaf2', cursor: '#7b97ff', selectionBackground: '#33416a' }
-                : { background: '#ffffff', foreground: '#1b2130', cursor: '#3b57d6', selectionBackground: '#c9d4fb' },
+    theme: xtermTheme(),
   });
   term.fit = new FitAddon.FitAddon();
   xt.loadAddon(term.fit);
   xt.open($('termBody'));
+  xtermThemed.add(xt);
   term.fit.fit();
   xt.focus();
   xt.writeln(`\x1b[2mĐang kết nối tới ${term.pod} [${$('termContainer').value}]…\x1b[0m`);
@@ -67,7 +76,7 @@ function connectTerminal() {
 function disconnectTerminal() {
   if (term.ro) { term.ro.disconnect(); term.ro = null; }
   if (term.ws) { try { term.ws.close(); } catch {} term.ws = null; }
-  if (term.xterm) { term.xterm.dispose(); term.xterm = null; }
+  if (term.xterm) { xtermThemed.delete(term.xterm); term.xterm.dispose(); term.xterm = null; }
 }
 
 function closeTerminal() {
@@ -84,3 +93,5 @@ $('termMax').onclick = () => {
   $('term').classList.toggle('max');
   document.querySelector('.canvas').classList.toggle('logs-max', $('term').classList.contains('max'));
 };
+
+$('termReconnect').insertAdjacentHTML('beforebegin', kcButton(() => kc.exec(term.ns, term.pod, $('termContainer').value), 'icon-btn sm', true, true));

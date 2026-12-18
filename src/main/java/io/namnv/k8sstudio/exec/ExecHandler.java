@@ -54,6 +54,7 @@ public class ExecHandler extends AbstractWebSocketHandler {
         WebSocketSession session = new ConcurrentWebSocketSessionDecorator(raw, 10_000, 1 << 20);
         var q = UriComponentsBuilder.fromUri(raw.getUri()).build().getQueryParams();
         String ns = q.getFirst("namespace"), pod = q.getFirst("pod"), container = q.getFirst("container");
+        String user = raw.getPrincipal() == null ? "local" : raw.getPrincipal().getName();
         if (!guard.writeEnabled()) { fail(session, "Exec bị tắt (k8s-studio.write.enabled=false)"); return; }
         if (ns == null || pod == null) { fail(session, "Thiếu namespace/pod"); return; }
         String target = "Pod " + ns + "/" + pod + (container != null ? " [" + container + "]" : "");
@@ -69,9 +70,9 @@ public class ExecHandler extends AbstractWebSocketHandler {
             sessions.put(raw.getId(), w);
             pump(w.getOutput(), session);
             pump(w.getError(), session);
-            audit.record(cache.context(), "exec", target, null, null);
+            audit.recordAs(user, cache.context(), "exec", target, null, null);
         } catch (RuntimeException e) {
-            audit.record(cache.context(), "exec", target, null, e);
+            audit.recordAs(user, cache.context(), "exec", target, null, e);
             fail(session, "Không exec được: " + e.getMessage());
         }
     }

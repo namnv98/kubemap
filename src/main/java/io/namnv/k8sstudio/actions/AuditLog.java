@@ -31,8 +31,12 @@ public class AuditLog {
         this.file = Path.of(file);
     }
 
-    public synchronized void record(String context, String action, String target, String detail, Exception error) {
-        String user = io.namnv.k8sstudio.auth.SecurityConfig.currentUser();
+    public void record(String context, String action, String target, String detail, Exception error) {
+        recordAs(io.namnv.k8sstudio.auth.SecurityConfig.currentUser(), context, action, target, detail, error);
+    }
+
+    /** for WebSocket handlers: their threads have no security context, the user comes from the session's principal */
+    public synchronized void recordAs(String user, String context, String action, String target, String detail, Exception error) {
         Entry e = new Entry(Instant.now().toString(), user, context, action, target, detail, error == null,
                 error == null ? null : error.getMessage());
         entries.addFirst(e);

@@ -37,7 +37,7 @@ function openLogsFor(id) {
   const node = state.graph.nodes.find(n => n.id === id);
   // a pod: that pod. A workload with several pods: all of them in one stream
   const pick = node.kind === 'Pod' ? node.name : pods.length > 1 ? ALL_PODS : pods[0].name;
-  logs.pods = pods;
+  logs.pods = pods; logs.owner = node.kind === 'Pod' ? null : node;
   $('logPod').innerHTML = (pods.length > 1 ? `<option value="${ALL_PODS}">Tất cả pod (${pods.length})</option>` : '')
     + pods.map(p => `<option value="${esc(p.name)}">${esc(p.name)}${p.health !== 'ok' ? ' · ' + esc(p.status) : ''}</option>`).join('');
   $('logPodWrap').hidden = pods.length < 2;
@@ -235,3 +235,11 @@ $('logsResize').addEventListener('pointerdown', e => {
   addEventListener('pointermove', move); addEventListener('pointerup', up); e.preventDefault();
 });
 
+/* the kubectl logs command for what the drawer shows: pod, container, tail, follow, timestamps, previous */
+function logKubectl() {
+  const prev = $('logPrev').classList.contains('on');
+  const owner = logs.multi && logs.owner && KC_LOG_KINDS.includes(logs.owner.kind) ? logs.owner : null;
+  return kc.logs(logs.ns, { owner, pod: logs.multi ? logs.pods[0]?.name : logs.pod, container: $('logContainer').value, tail: $('logTail').value,
+    follow: $('logFollow').classList.contains('on') && !prev, timestamps: $('logTs').classList.contains('on'), previous: prev });
+}
+$('logDownload').insertAdjacentHTML('beforebegin', kcButton(logKubectl, 'icon-btn sm', true, true));

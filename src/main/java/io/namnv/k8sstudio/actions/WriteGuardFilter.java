@@ -41,7 +41,9 @@ public class WriteGuardFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         boolean read = "GET".equals(req.getMethod());
         // switching / importing a kubeconfig changes nothing in a cluster, so read-only mode allows it
-        boolean clusterPicker = req.getRequestURI().startsWith("/api/clusters") || req.getRequestURI().startsWith("/api/portforward");
+        // the kubectl console's binary (download / upload / pick a version) lives on the Kubemap machine, not in a cluster
+        boolean clusterPicker = req.getRequestURI().startsWith("/api/clusters") || req.getRequestURI().startsWith("/api/portforward")
+                || req.getRequestURI().startsWith("/api/kubectl/");
         // revealing a Secret value is a read (a POST only so that it needs an admin and this header); its own switch governs it
         boolean secretRead = req.getRequestURI().equals("/api/actions/secret/reveal");
         if (!read && !writeEnabled && !clusterPicker && !secretRead) {
@@ -61,9 +63,14 @@ public class WriteGuardFilter extends OncePerRequestFilter {
     }
 
     private static boolean sameOrigin(String origin, HttpServletRequest req) {
+        return sameHost(origin, req.getHeader("Host"));
+    }
+
+    /** the page's Origin names the host this request was sent to. Scheme is not compared: behind a TLS proxy
+     *  (Cloudflare Tunnel, ingress) the browser says https while Kubemap itself receives plain http. */
+    public static boolean sameHost(String origin, String host) {
         try {
             URI o = URI.create(origin);
-            String host = req.getHeader("Host");
             return host != null && host.equalsIgnoreCase(o.getHost() + (o.getPort() > 0 ? ":" + o.getPort() : ""));
         } catch (IllegalArgumentException e) {
             return false;

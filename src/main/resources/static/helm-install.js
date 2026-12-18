@@ -44,7 +44,8 @@ async function openRepos() {
 
 /* "Cài chart…": every chart of every repo loaded once, filtered as you type (name / description, repo); pick one →
  * its versions, release name, namespace and default values; dry-run or install */
-function openInstall() {
+/* opts.chart ('repo/name') and opts.version: open with that chart and version chosen (from the Repo chart pane) */
+function openInstall(opts = {}) {
   let editor = null, chosen = null, all = null, shown = [], cur = -1, sortBy = 'name', sortDir = 1;
   const nsOpts = [...$('ns').options].map(o => o.value).filter(v => v !== '*');
   openModal(`
@@ -84,6 +85,7 @@ function openInstall() {
         const repos = [...new Set(all.map(c => c.name.split('/')[0]))].sort();
         $b('#hiRepo').innerHTML = '<option value="">Mọi repo</option>' + repos.map(r => `<option>${esc(r)}</option>`).join('');
         render();
+        if (opts.chart && all.some(c => c.name === opts.chart)) { $b('#hiQ').value = opts.chart.split('/').pop(); render(); choose(opts.chart); }
       };
       const short = c => c.name.split('/').slice(1).join('/');
       const cmp = (a, b) => sortBy === 'repo' ? a.name.localeCompare(b.name)
@@ -119,6 +121,7 @@ function openInstall() {
           if (chosen !== name) return;
           const list = vs.filter(v => v.name === name);
           if (list.length) $b('#hiVer').innerHTML = list.map((v, i) => `<option value="${esc(v.version)}">${esc(v.version)}${v.app_version ? ' · app ' + esc(v.app_version) : ''}${i === 0 ? ' (mới nhất)' : ''}</option>`).join('');
+          if (opts.version && name === opts.chart && list.some(v => v.version === opts.version) && $b('#hiVer').value !== opts.version) { $b('#hiVer').value = opts.version; loadValues(); }
         }).catch(() => {});
         loadValues();
       };

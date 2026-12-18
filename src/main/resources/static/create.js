@@ -421,6 +421,7 @@ async function openCreate({ key = '', yaml = null, title = 'Tạo tài nguyên' 
       <div class="seg cr-mode" id="crModeSeg" role="radiogroup" aria-label="Cách tạo">
         <button type="button" role="radio" data-crm="create" title="Báo lỗi nếu object đã tồn tại">Tạo mới</button>
         <button type="button" role="radio" data-crm="apply" title="Tạo, hoặc cập nhật nếu đã tồn tại (server-side apply)">Tạo hoặc cập nhật</button></div>
+      ${kcButton(() => { const y = crYaml(); return y == null ? '# form còn thiếu thông tin' : kc.manifest(y, $('crMode').value === 'apply' ? 'ssa' : 'create', $('crNs').value); }, 'btn', false)}
       <button class="btn" data-cr="dry">Kiểm tra (dry-run)</button><button class="btn primary" data-cr="go">Tạo</button>
       <button class="btn primary" data-cr="close" id="crDone" hidden>Đóng</button></div>`,
     async box => {
@@ -507,16 +508,23 @@ async function crClick(e) {
   if (a === 'go') crRun(false);
 }
 
-async function crRun(dryRun) {
-  $('crErr').hidden = true;
+/* the YAML a run sends: the editor, or the form; null when the form is missing something (it shows what) */
+function crYaml() {
   let yaml = typeof cf !== 'undefined' && cf.on ? cfYamlForRun() : cr.editor.getValue();
-  if (yaml == null) return; // the form shows what is missing
+  if (yaml == null) return null;
   // StatefulSet form, "Tạo kèm Service": its headless Service goes along (built from the form, so it follows renames)
   if (typeof crf !== 'undefined' && crf.on && fk.kind === 'StatefulSet' && !fk.edit && fk.withSvc && fk.obj.spec?.serviceName) {
     const svc = fkHeadless(fk.obj);
     const has = jsyaml.loadAll(yaml, null, { schema: jsyaml.CORE_SCHEMA }).some(o => o?.kind === 'Service' && o.metadata?.name === svc.metadata.name);
     if (!has) yaml = yaml.replace(/\s*$/, '\n') + '---\n' + fkDump(svc);
   }
+  return yaml;
+}
+
+async function crRun(dryRun) {
+  $('crErr').hidden = true;
+  const yaml = crYaml();
+  if (yaml == null) return; // the form shows what is missing
   if (!yaml.trim()) return toast('Chưa có YAML', 'err');
   const btns = [...$('modalBox').querySelectorAll('[data-cr=dry],[data-cr=go]')];
   btns.forEach(x => { x.disabled = true; });

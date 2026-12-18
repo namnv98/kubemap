@@ -44,7 +44,8 @@
     }
     let r = cache.get(s);
     if (r !== undefined) return r;
-    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+    // leading separators (": …", " · …", ". …", "; …") are kept as they are; the text after them is what has a key
+    const m = /^([\s·:;,.(]*)([\s\S]*?)(\s*)$/.exec(s);
     let t = look(m[2]);
     if (t === undefined) { const x = pats(m[2]); t = VI.test(x) ? x.replace(RE, w => { const y = look(w); return y === undefined ? w : cap(w, y); }) : x; }
     else t = cap(m[2], t);

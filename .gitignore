@@ -3,4 +3,5 @@ target/
 *.iml
 config/kubeconfigs/
 config/secrets/
+config/kubectl/
 logs/
